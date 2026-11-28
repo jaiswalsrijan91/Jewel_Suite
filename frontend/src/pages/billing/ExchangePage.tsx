@@ -29,6 +29,8 @@ import {
   Calendar,
   Save,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './ExchangePage.css';
 
 export const ExchangePage: React.FC = () => {
@@ -282,6 +284,66 @@ export const ExchangePage: React.FC = () => {
         </div>
 
         <div className="exchange-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Old Metal Exchange Register',
+                subtitle: `Showing ${exchanges.length} of ${total} exchange slips`,
+                fileName: 'Exchange_Register',
+                shopName: shopProfile?.name || 'Jewel Suite Store',
+                landscape: true,
+                columns: [
+                  { header: 'Exchange #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Gross (g)', align: 'right' },
+                  { header: 'Net (g)', align: 'right' },
+                  { header: 'Fine (g)', align: 'right' },
+                  { header: 'Exchange Value (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: exchanges.map((ex) => [
+                  ex.exchange_number,
+                  ex.exchange_date,
+                  ex.customer_name || '-',
+                  Number(ex.total_gross_weight || 0).toFixed(3),
+                  Number(ex.total_net_weight || 0).toFixed(3),
+                  Number(ex.total_fine_weight || 0).toFixed(4),
+                  Number(ex.final_exchange_value || 0).toFixed(2),
+                  ex.status,
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Old Metal Exchange Register',
+                subtitle: `Showing ${exchanges.length} of ${total} exchange slips`,
+                fileName: 'Exchange_Register',
+                shopName: shopProfile?.name || 'Jewel Suite Store',
+                columns: [
+                  { header: 'Exchange #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Gross (g)', align: 'right' },
+                  { header: 'Net (g)', align: 'right' },
+                  { header: 'Fine (g)', align: 'right' },
+                  { header: 'Exchange Value (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: exchanges.map((ex) => [
+                  ex.exchange_number,
+                  ex.exchange_date,
+                  ex.customer_name || '-',
+                  Number(ex.total_gross_weight || 0).toFixed(3),
+                  Number(ex.total_net_weight || 0).toFixed(3),
+                  Number(ex.total_fine_weight || 0).toFixed(4),
+                  Number(ex.final_exchange_value || 0).toFixed(2),
+                  ex.status,
+                ]),
+              })
+            }
+            disabled={exchanges.length === 0}
+          />
           <button
             type="button"
             className="btn btn-outline btn-sm"

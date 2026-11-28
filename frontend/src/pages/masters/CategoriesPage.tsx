@@ -10,6 +10,8 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const CategoriesPage: React.FC = () => {
@@ -111,6 +113,35 @@ export const CategoriesPage: React.FC = () => {
           <p>Classification catalogue (Rings, Bangles, Necklaces, Chains, Coins, etc.)</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Jewellery Categories Master',
+                subtitle: `Total Categories: ${categories.length}`,
+                fileName: 'Categories_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Category Name' },
+                  { header: 'Description' },
+                ],
+                rows: categories.map((c: any) => [c.code || '-', c.name || '-', c.description || '-']),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Jewellery Categories Master',
+                subtitle: `Total Categories: ${categories.length}`,
+                fileName: 'Categories_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Category Name' },
+                  { header: 'Description' },
+                ],
+                rows: categories.map((c: any) => [c.code || '-', c.name || '-', c.description || '-']),
+              })
+            }
+            disabled={categories.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchCategories()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

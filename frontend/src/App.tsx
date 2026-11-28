@@ -33,6 +33,7 @@ import { ReportsPage } from './pages/reports/ReportsPage';
 import { ProfitReportPage } from './pages/reports/ProfitReportPage';
 import { MetalStockInwardPage } from './pages/inventory/MetalStockInwardPage';
 import { SettingsPage } from './pages/settings/SettingsPage';
+import { LicenseGate } from './components/LicenseGate';
 import { Gem } from 'lucide-react';
 
 const ProtectedRoute: React.FC<{ children: React.ReactElement }> = ({ children }) => {
@@ -73,8 +74,9 @@ const PublicOnlyRoute: React.FC<{ children: React.ReactElement }> = ({ children 
 
 export const App: React.FC = () => {
   return (
-    <AuthProvider>
-      <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+    <LicenseGate>
+      <AuthProvider>
+        <HashRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <Routes>
           {/* Public Auth Route */}
           <Route
@@ -153,5 +155,6 @@ export const App: React.FC = () => {
         </Routes>
       </HashRouter>
     </AuthProvider>
+  </LicenseGate>
   );
 };

@@ -9,6 +9,8 @@ import { CustomerSearchSelect } from '../../components/CustomerSearchSelect';
 import { CreateCustomerModal } from '../../components/CreateCustomerModal';
 import { SavingScheme, SavingSchemeType, Customer } from '../../types';
 import { PiggyBank, Plus, Search, Eye, X, AlertCircle, UserPlus } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './SavingSchemes.css';
 
 export const SavingSchemesPage: React.FC = () => {
@@ -112,24 +114,80 @@ export const SavingSchemesPage: React.FC = () => {
             Customer recurring monthly gold savings plans (11+1 bonus scheme) with automatic installment schedules
           </div>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.65rem 1.25rem',
-            background: 'linear-gradient(135deg, #d4af37, #aa820a)',
-            color: '#000',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '6px',
-            cursor: 'pointer',
-          }}
-        >
-          <Plus size={18} />
-          Enroll Customer
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Jewellery Saving Schemes Register',
+                subtitle: `Total Schemes Shown: ${schemes.length}`,
+                fileName: 'Saving_Schemes_Register',
+                landscape: true,
+                columns: [
+                  { header: 'Scheme #' },
+                  { header: 'Customer' },
+                  { header: 'Plan' },
+                  { header: 'Start Date' },
+                  { header: 'Installment (₹)', align: 'right' },
+                  { header: 'Paid Total (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: schemes.map((s: any) => [
+                  s.scheme_number || '-',
+                  s.customer_name || '-',
+                  s.scheme_type_name || '-',
+                  s.start_date || '-',
+                  Number(s.installment_amount || 0).toFixed(2),
+                  Number(s.total_paid || 0).toFixed(2),
+                  s.status || '-',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Jewellery Saving Schemes Register',
+                subtitle: `Total Schemes Shown: ${schemes.length}`,
+                fileName: 'Saving_Schemes_Register',
+                columns: [
+                  { header: 'Scheme #' },
+                  { header: 'Customer' },
+                  { header: 'Plan' },
+                  { header: 'Start Date' },
+                  { header: 'Installment (₹)', align: 'right' },
+                  { header: 'Paid Total (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: schemes.map((s: any) => [
+                  s.scheme_number || '-',
+                  s.customer_name || '-',
+                  s.scheme_type_name || '-',
+                  s.start_date || '-',
+                  Number(s.installment_amount || 0).toFixed(2),
+                  Number(s.total_paid || 0).toFixed(2),
+                  s.status || '-',
+                ]),
+              })
+            }
+            disabled={schemes.length === 0}
+          />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.65rem 1.25rem',
+              background: 'linear-gradient(135deg, #d4af37, #aa820a)',
+              color: '#000',
+              fontWeight: 700,
+              border: 'none',
+              borderRadius: '6px',
+              cursor: 'pointer',
+            }}
+          >
+            <Plus size={18} />
+            Enroll Customer
+          </button>
+        </div>
       </div>
 
       {/* Summary Metrics */}

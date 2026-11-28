@@ -32,6 +32,8 @@ import {
   parseDecimalInput,
 } from '../../utils/precision';
 import Decimal from 'decimal.js';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 import './StockPage.css';
 
@@ -426,15 +428,89 @@ export const StockPage: React.FC = () => {
             <span className="valuation-title font-serif">JEWELLERY INVENTORY & VALUATION</span>
             <span className="valuation-badge">LIVE DATABASE ENGINE</span>
           </div>
-          <button
-            type="button"
-            className="btn btn-secondary btn-sm flex items-center gap-1"
-            onClick={fetchStockData}
-            title="Refresh Stock Valuation"
-          >
-            <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
-            <span>Refresh</span>
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+            <ExportButtons
+              onExportPdf={() =>
+                exportToPdf({
+                  title: 'Jewellery Physical Stock Register',
+                  subtitle: `Total Items Shown: ${stockItems.length}`,
+                  fileName: 'Stock_Register',
+                  landscape: true,
+                  summary: [
+                    { label: 'Total Valuation (₹)', value: valuation ? valuation.total_current_valuation.toFixed(2) : '0.00' },
+                    { label: 'Gold Fine Wt (g)', value: goldStats.fine.toFixed(3) },
+                    { label: 'Silver Fine Wt (g)', value: silverStats.fine.toFixed(3) },
+                    { label: 'Items Shown', value: stockItems.length },
+                  ],
+                  columns: [
+                    { header: 'Tag No' },
+                    { header: 'Item Name' },
+                    { header: 'Metal' },
+                    { header: 'Purity' },
+                    { header: 'Gross (g)', align: 'right' },
+                    { header: 'Less (g)', align: 'right' },
+                    { header: 'Net (g)', align: 'right' },
+                    { header: 'Tunch %', align: 'right' },
+                    { header: 'Fine (g)', align: 'right' },
+                    { header: 'Status' },
+                  ],
+                  rows: stockItems.map((it) => [
+                    it.tag_no || '-',
+                    it.product_name || '-',
+                    it.metal_name || '-',
+                    it.purity_name || '-',
+                    Number(it.gross_weight || 0).toFixed(3),
+                    Number(it.less_weight || 0).toFixed(3),
+                    Number(it.net_weight || 0).toFixed(3),
+                    Number(it.tunch_percent || 0).toFixed(2),
+                    Number(it.fine_weight || 0).toFixed(4),
+                    it.status || '-',
+                  ]),
+                })
+              }
+              onExportExcel={() =>
+                exportToExcelCsv({
+                  title: 'Jewellery Physical Stock Register',
+                  subtitle: `Total Items Shown: ${stockItems.length}`,
+                  fileName: 'Stock_Register',
+                  columns: [
+                    { header: 'Tag No' },
+                    { header: 'Item Name' },
+                    { header: 'Metal' },
+                    { header: 'Purity' },
+                    { header: 'Gross (g)', align: 'right' },
+                    { header: 'Less (g)', align: 'right' },
+                    { header: 'Net (g)', align: 'right' },
+                    { header: 'Tunch %', align: 'right' },
+                    { header: 'Fine (g)', align: 'right' },
+                    { header: 'Status' },
+                  ],
+                  rows: stockItems.map((it) => [
+                    it.tag_no || '-',
+                    it.product_name || '-',
+                    it.metal_name || '-',
+                    it.purity_name || '-',
+                    Number(it.gross_weight || 0).toFixed(3),
+                    Number(it.less_weight || 0).toFixed(3),
+                    Number(it.net_weight || 0).toFixed(3),
+                    Number(it.tunch_percent || 0).toFixed(2),
+                    Number(it.fine_weight || 0).toFixed(4),
+                    it.status || '-',
+                  ]),
+                })
+              }
+              disabled={stockItems.length === 0}
+            />
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm flex items-center gap-1"
+              onClick={fetchStockData}
+              title="Refresh Stock Valuation"
+            >
+              <RefreshCw size={13} className={isLoading ? 'animate-spin' : ''} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
 
         <div className="valuation-grid">

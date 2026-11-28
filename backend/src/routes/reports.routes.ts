@@ -52,9 +52,10 @@ reportsRoutes.get('/gst-purchases', (req, res) => reportsController.getGstPurcha
 reportsRoutes.get('/hsn-summary', (req, res) => reportsController.getHsnSummary(req, res));
 reportsRoutes.get('/gst-invoice-register', (req, res) => reportsController.getGstInvoiceRegister(req, res));
 
-// Header & Dashboard
+// Header, Dashboard & Profit Analysis
 reportsRoutes.get('/shop-header', (req, res) => reportsController.getShopHeader(req, res));
 reportsRoutes.get('/dashboard-metrics', (req, res) => reportsController.getDashboardMetrics(req, res));
+reportsRoutes.get('/profit-analysis', (req, res) => reportsController.getProfitAnalysis(req, res));
 
 // CSV Export
 reportsRoutes.get('/export/:reportType', (req, res) => reportsController.exportCsv(req, res));

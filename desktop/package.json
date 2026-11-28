@@ -1,0 +1,20 @@
+{
+  "name": "jewel-suite-desktop",
+  "version": "1.0.0",
+  "description": "Jewel Suite — Native Windows Desktop ERP/POS",
+  "main": "dist/main.cjs",
+  "scripts": {
+    "build": "npx esbuild src/main.ts --bundle --platform=node --target=node22 --external:electron --outfile=dist/main.cjs && npx esbuild src/preload.ts --bundle --platform=node --target=node22 --external:electron --outfile=dist/preload.cjs",
+    "start": "npm run build && electron .",
+    "dist": "npm run build && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "@jewel-suite/licensing": "file:../packages/licensing"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "electron": "^34.2.0",
+    "electron-builder": "^25.1.8",
+    "typescript": "^5.7.3"
+  }
+}

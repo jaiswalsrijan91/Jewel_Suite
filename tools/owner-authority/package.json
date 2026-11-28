@@ -1,0 +1,21 @@
+{
+  "name": "@jewel-suite/owner-authority",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "jewel-owner": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli.js"
+  },
+  "dependencies": {
+    "@jewel-suite/licensing": "file:../../packages/licensing"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "typescript": "^5.7.3"
+  }
+}
+

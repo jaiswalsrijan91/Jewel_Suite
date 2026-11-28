@@ -10,6 +10,8 @@ import {
   Scale,
   Sparkles,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Finance.css';
 import '../workshop/Workshop.css';
 
@@ -138,7 +140,63 @@ export const KarigarLedgerPage: React.FC = () => {
             Manufacturing making charges, repair labour payables, and artisan payment disbursements
           </div>
         </div>
-        <div className="workshop-actions">
+        <div className="workshop-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() => {
+              const karigarObj = karigars.find((k) => k.id === selectedKarigarId);
+              exportToPdf({
+                title: `Karigar Ledger Statement${karigarObj ? ` — ${karigarObj.name}` : ''}`,
+                subtitle: `Entries: ${entries.length}`,
+                fileName: `Karigar_Ledger_${karigarObj?.name || 'Statement'}`,
+                landscape: true,
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Reference' },
+                  { header: 'Description' },
+                  { header: 'Type' },
+                  { header: 'Debit (₹)', align: 'right' },
+                  { header: 'Credit (₹)', align: 'right' },
+                  { header: 'Balance (₹)', align: 'right' },
+                ],
+                rows: entries.map((e) => [
+                  e.created_at || '-',
+                  e.reference_number || '-',
+                  e.description || '-',
+                  e.entry_type || '-',
+                  e.debit_credit === 'DEBIT' ? Number(e.amount || 0).toFixed(2) : '',
+                  e.debit_credit === 'CREDIT' ? Number(e.amount || 0).toFixed(2) : '',
+                  Number(e.balance_after || 0).toFixed(2),
+                ]),
+              });
+            }}
+            onExportExcel={() => {
+              const karigarObj = karigars.find((k) => k.id === selectedKarigarId);
+              exportToExcelCsv({
+                title: `Karigar Ledger Statement${karigarObj ? ` — ${karigarObj.name}` : ''}`,
+                subtitle: `Entries: ${entries.length}`,
+                fileName: `Karigar_Ledger_${karigarObj?.name || 'Statement'}`,
+                columns: [
+                  { header: 'Date' },
+                  { header: 'Reference' },
+                  { header: 'Description' },
+                  { header: 'Type' },
+                  { header: 'Debit (₹)', align: 'right' },
+                  { header: 'Credit (₹)', align: 'right' },
+                  { header: 'Balance (₹)', align: 'right' },
+                ],
+                rows: entries.map((e) => [
+                  e.created_at || '-',
+                  e.reference_number || '-',
+                  e.description || '-',
+                  e.entry_type || '-',
+                  e.debit_credit === 'DEBIT' ? Number(e.amount || 0).toFixed(2) : '',
+                  e.debit_credit === 'CREDIT' ? Number(e.amount || 0).toFixed(2) : '',
+                  Number(e.balance_after || 0).toFixed(2),
+                ]),
+              });
+            }}
+            disabled={!selectedKarigarId || entries.length === 0}
+          />
           <button
             className="btn-primary"
             onClick={() => {

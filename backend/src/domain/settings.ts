@@ -11,6 +11,7 @@ export type AMCStatus = 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'GRACE_PERIOD' 
 
 export type DocumentType =
   | 'INVOICE'
+  | 'INVOICE_EXEMPT'
   | 'PURCHASE'
   | 'REPAIR'
   | 'EXCHANGE'

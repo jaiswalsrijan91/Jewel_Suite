@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Jewel Suite — Offline License Generator</title>
+  <style>
+    :root {
+      --bg: #0b0d12;
+      --card: #151821;
+      --border: #262b3a;
+      --gold: #d4af37;
+      --gold-hover: #e5c158;
+      --text: #e2e8f0;
+      --muted: #8e9bb0;
+      --success: #10b981;
+      --error: #f43f5e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); padding: 24px; min-height: 100vh; }
+    .container { max-width: 860px; margin: 0 auto; }
+    header { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); padding-bottom: 16px; margin-bottom: 24px; }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon { width: 32px; height: 32px; fill: var(--gold); }
+    h1 { font-size: 20px; font-weight: 700; color: #fff; letter-spacing: 0.5px; }
+    .badge { font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 4px; background: rgba(16,185,129,0.15); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+    .card-title { font-size: 14px; font-weight: 700; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; }
+    .form-group { margin-bottom: 14px; }
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
+    input, select { width: 100%; background: #0c0e14; border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none; }
+    input:focus, select:focus { border-color: var(--gold); }
+    .hwid-input { font-family: monospace; font-size: 14px; font-weight: 700; color: #fde047; letter-spacing: 0.5px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--gold); color: #000; font-weight: 700; font-size: 14px; border: none; border-radius: 6px; padding: 13px 20px; cursor: pointer; transition: 0.2s; width: 100%; }
+    .btn:hover { background: var(--gold-hover); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .preset-btn { background: #0c0e14; border: 1px solid var(--border); color: var(--text); font-size: 11px; font-weight: 600; padding: 6px 10px; border-radius: 5px; cursor: pointer; transition: 0.15s; }
+    .preset-btn:hover, .preset-btn.active { border-color: var(--gold); background: rgba(212,175,55,0.18); color: var(--gold); }
+    .alert { padding: 12px; border-radius: 6px; font-size: 13px; margin-bottom: 16px; font-weight: 600; }
+    .alert-success { background: rgba(16,185,129,0.15); border: 1px solid rgba(16,185,129,0.3); color: #6ee7b7; }
+    .alert-error { background: rgba(244,63,94,0.15); border: 1px solid rgba(244,63,94,0.3); color: #fda4af; }
+    .receipt-box { font-family: monospace; font-size: 11px; white-space: pre-wrap; background: #0a0c10; border: 1px solid var(--border); padding: 16px; border-radius: 6px; color: #cbd5e1; max-height: 260px; overflow-y: auto; margin-top: 14px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <svg class="brand-icon" viewBox="0 0 24 24"><polygon points="6 2 18 2 22 8 12 22 2 8 6 2"/></svg>
+        <div>
+          <h1>Jewel Suite — Customer License Generator</h1>
+          <p style="font-size: 11px; color: var(--muted); margin-top: 2px;">Direct Ed25519 Offline License Signer • Built-in Signing Authority Active</p>
+        </div>
+      </div>
+      <div class="badge">✓ 100% STANDALONE OFFLINE ENGINE</div>
+    </header>
+
+    <div id="alertBox"></div>
+
+    <!-- Step 1: Customer Device Request -->
+    <div class="card">
+      <div class="card-title">
+        <span>Step 1 • Customer Computer Hardware ID (.jsreq)</span>
+        <span id="targetMeta" style="font-size: 11px; color: #6ee7b7; text-transform: none; font-weight: 600;"></span>
+      </div>
+      <p style="font-size: 12px; color: var(--muted); margin-bottom: 14px;">
+        Upload the customer's exported <strong>.jsreq</strong> file, OR directly paste their Hardware Fingerprint (<code>JS-HWID-...</code>) below:
+      </p>
+
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Option A: Upload Customer Request File (.jsreq)</label>
+          <input type="file" id="reqFile" accept=".jsreq,.json">
+        </div>
+
+        <div class="form-group" style="margin-bottom: 0;">
+          <label>Option B: Target Computer Hardware ID (Auto-filled or Paste)</label>
+          <input type="text" id="targetHwidInput" class="hwid-input" placeholder="e.g. JS-HWID-808A-2753-CB23-B9A7">
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Customer Business Details & Custom Days -->
+    <div class="card">
+      <div class="card-title">Step 2 • Customer Business Details & License Duration (Days)</div>
+      
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+        <div class="form-group">
+          <label>Customer ID *</label>
+          <input type="text" id="customerId" placeholder="e.g. CUST-0001" value="CUST-0001">
+        </div>
+
+        <div class="form-group">
+          <label>Business / Jewellery Shop Name *</label>
+          <input type="text" id="businessName" placeholder="e.g. Shree Ganesh Jewellers" value="Shree Ganesh Jewellers">
+        </div>
+
+        <div class="form-group">
+          <label>Contact Person & Phone</label>
+          <input type="text" id="contactInfo" placeholder="e.g. Rajesh Soni (+91 98765 43210)">
+        </div>
+
+        <div class="form-group">
+          <label>License Validity (Custom Days — Enter Any Number of Days) *</label>
+          <input type="number" id="durationDays" min="1" max="36500" value="7" placeholder="Enter days (e.g. 7, 15, 30, 365)">
+          <div class="preset-row" id="presetRow">
+            <button type="button" class="preset-btn" data-days="1">1 Day</button>
+            <button type="button" class="preset-btn active" data-days="7">7 Days</button>
+            <button type="button" class="preset-btn" data-days="15">15 Days</button>
+            <button type="button" class="preset-btn" data-days="30">30 Days</button>
+            <button type="button" class="preset-btn" data-days="90">90 Days</button>
+            <button type="button" class="preset-btn" data-days="180">180 Days</button>
+            <button type="button" class="preset-btn" data-days="365">365 Days (1 Yr)</button>
+            <button type="button" class="preset-btn" data-days="730">730 Days (2 Yrs)</button>
+          </div>
+        </div>
+      </div>
+
+      <button id="generateBtn" class="btn" style="margin-top: 10px;" disabled>
+        Digitally Sign & Generate Customer License (.jslic)
+      </button>
+    </div>
+
+    <!-- Receipt / Result Box -->
+    <div id="resultCard" class="card" style="display: none;">
+      <div class="card-title" style="color: var(--success);">✅ Customer License (.jslic) Ready!</div>
+      <p style="font-size: 12px; color: var(--muted);">Click <strong>Download Customer License (.jslic)</strong> below and import it into Jewel Suite ERP.</p>
+      
+      <div style="display: flex; gap: 10px; margin-top: 12px;">
+        <button id="downloadLicBtn" class="btn" style="flex: 1;">⬇️ Download Customer License (.jslic)</button>
+        <button id="printReceiptBtn" class="btn" style="flex: 1; background: #262b3a; color: #fff;">🖨️ Print License Receipt</button>
+      </div>
+
+      <div id="receiptContent" class="receipt-box"></div>
+    </div>
+  </div>
+
+  <script type="module">
+    const DEFAULT_VENDOR_CERT = {
+      format: 'JEWEL_SUITE_VENDOR_CERTIFICATE',
+      version: 1,
+      vendor_id: 'VND-2026-001',
+      vendor_name: 'Jewel Suite Official Sales',
+      valid_from: '2026-11-14T10:58:08.838Z',
+      valid_until: '2099-12-31T23:59:59.000Z',
+      max_license_days: 36500,
+      allowed_editions: ['STANDARD', 'PROFESSIONAL', 'ENTERPRISE'],
+      vendor_public_key: '-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAyBTwG8fHyfS3Y30uGq7Yga++PlBagVqSWiY3wG+xvck=\n-----END PUBLIC KEY-----',
+      owner_signature: '3zfYIdnawGZHExpNXnKIryYtppMrWeSasp8mRHZT6tvM1+zaoC1UOp3zm/NGfd1oV6B38oWi75lf1CyEMHaDCg==',
+    };
+
+    const VENDOR_PRIV_DER_B64 = 'MC4CAQAwBQYDK2VwBCIEIEUw06gbS+xU37rhw5+OR4PSf04b3YuZk/t456HGQABm';
+
+    function canonicalizeJson(obj) {
+      if (obj === null || typeof obj !== 'object') {
+        return JSON.stringify(obj);
+      }
+      if (Array.isArray(obj)) {
+        return '[' + obj.map(canonicalizeJson).join(',') + ']';
+      }
+      const sortedKeys = Object.keys(obj)
+        .filter((k) => obj[k] !== undefined)
+        .sort();
+      const entries = sortedKeys.map((k) => JSON.stringify(k) + ':' + canonicalizeJson(obj[k]));
+      return '{' + entries.join(',') + '}';
+    }
+
+    async function signLicenseClientSide({ hwid, customerId, businessName, contactInfo, durationDays }) {
+      const now = new Date();
+      const validFrom = now.toISOString();
+      const expiryDate = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
+      const validUntil = expiryDate.toISOString();
+      const licenseId = `LIC-${now.getFullYear()}-${Math.floor(100000 + Math.random() * 900000)}`;
+
+      const licenseData = {
+        format: 'JEWEL_SUITE_CUSTOMER_LICENSE',
+        version: 1,
+        license_id: licenseId,
+        customer_id: customerId.trim().toUpperCase(),
+        business_name: businessName.trim(),
+        contact_person: contactInfo.trim() || undefined,
+        hardware_fingerprint: hwid.trim().toUpperCase(),
+        valid_from: validFrom,
+        valid_until: validUntil,
+        edition: 'ENTERPRISE',
+        issued_at: validFrom,
+        vendor_certificate: DEFAULT_VENDOR_CERT,
+      };
+
+      const canonicalString = canonicalizeJson(licenseData);
+      const msgBytes = new TextEncoder().encode(canonicalString);
+      const derBin = Uint8Array.from(atob(VENDOR_PRIV_DER_B64), (c) => c.charCodeAt(0));
+
+      const cryptoKey = await window.crypto.subtle.importKey(
+        'pkcs8',
+        derBin.buffer,
+        { name: 'Ed25519' },
+        false,
+        ['sign']
+      );
+      const sigBuf = await window.crypto.subtle.sign({ name: 'Ed25519' }, cryptoKey, msgBytes);
+      const sigB64 = btoa(String.fromCharCode(...new Uint8Array(sigBuf)));
+
+      const license = {
+        ...licenseData,
+        vendor_signature: sigB64,
+      };
+
+      const receipt = `========================================================================
+             JEWEL SUITE ERP — OFFICIAL LICENSE RECEIPT
+========================================================================
+Receipt Date:        ${now.toLocaleString()}
+License ID:          ${license.license_id}
+Customer ID:         ${license.customer_id}
+Business Name:       ${license.business_name}
+Authorized Edition:  ${license.edition}
+Target Hardware ID:  ${license.hardware_fingerprint}
+
+Validity Period:     ${license.valid_from.split('T')[0]} to ${license.valid_until.split('T')[0]} (${durationDays} Days)
+
+Issuing Vendor:      [${DEFAULT_VENDOR_CERT.vendor_id}] ${DEFAULT_VENDOR_CERT.vendor_name}
+Signature Chain:     Verified by Jewel Suite Owner Root Authority (Ed25519)
+========================================================================`;
+
+      return { license, receipt };
+    }
+
+    let loadedReq = null;
+    let generatedLicense = null;
+    let generatedReceipt = '';
+
+    const alertBox = document.getElementById('alertBox');
+    const reqFile = document.getElementById('reqFile');
+    const targetHwidInput = document.getElementById('targetHwidInput');
+    const targetMeta = document.getElementById('targetMeta');
+    const customerId = document.getElementById('customerId');
+    const businessName = document.getElementById('businessName');
+    const contactInfo = document.getElementById('contactInfo');
+    const durationDays = document.getElementById('durationDays');
+    const presetRow = document.getElementById('presetRow');
+    const generateBtn = document.getElementById('generateBtn');
+    const resultCard = document.getElementById('resultCard');
+    const downloadLicBtn = document.getElementById('downloadLicBtn');
+    const printReceiptBtn = document.getElementById('printReceiptBtn');
+    const receiptContent = document.getElementById('receiptContent');
+
+    function showAlert(type, msg) {
+      alertBox.innerHTML = `<div class="alert alert-${type}">${msg}</div>`;
+    }
+
+    function checkReady() {
+      const hwid = targetHwidInput.value.trim();
+      const days = parseInt(durationDays.value, 10);
+      const ready =
+        hwid.length >= 6 &&
+        customerId.value.trim().length > 0 &&
+        businessName.value.trim().length > 0 &&
+        Number.isFinite(days) &&
+        days >= 1;
+      generateBtn.disabled = !ready;
+    }
+
+    reqFile.addEventListener('change', (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        try {
+          loadedReq = JSON.parse(String(ev.target.result || '').replace(/^\uFEFF/, '').trim());
+          if (!loadedReq.fingerprint) {
+            throw new Error('Missing fingerprint');
+          }
+          targetHwidInput.value = loadedReq.fingerprint;
+          targetMeta.textContent = `✓ Loaded: ${loadedReq.machine_name || 'Customer PC'} (${loadedReq.os_platform || 'Windows'})`;
+          alertBox.innerHTML = '';
+          checkReady();
+        } catch {
+          showAlert('error', 'Invalid Device Request file (.jsreq). Make sure you selected the .jsreq file exported from Jewel Suite.');
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    targetHwidInput.addEventListener('input', () => {
+      if (loadedReq && loadedReq.fingerprint !== targetHwidInput.value.trim()) {
+        loadedReq = null;
+        targetMeta.textContent = 'Custom HWID entered manually';
+      }
+      checkReady();
+    });
+
+    customerId.addEventListener('input', checkReady);
+    businessName.addEventListener('input', checkReady);
+    durationDays.addEventListener('input', () => {
+      const val = durationDays.value.trim();
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.days === val);
+      });
+      checkReady();
+    });
+
+    presetRow.addEventListener('click', (e) => {
+      const btn = e.target.closest('.preset-btn');
+      if (!btn) return;
+      durationDays.value = btn.dataset.days;
+      document.querySelectorAll('.preset-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      checkReady();
+    });
+
+    generateBtn.addEventListener('click', async () => {
+      try {
+        generateBtn.disabled = true;
+        generateBtn.textContent = 'Signing & Generating...';
+
+        const hwid = targetHwidInput.value.trim();
+        const days = parseInt(durationDays.value, 10);
+
+        // Sign directly via native WebCrypto Ed25519 (works 100% standalone without any external Node server)
+        try {
+          const result = await signLicenseClientSide({
+            hwid,
+            customerId: customerId.value,
+            businessName: businessName.value,
+            contactInfo: contactInfo.value,
+            durationDays: days,
+          });
+          generatedLicense = result.license;
+          generatedReceipt = result.receipt;
+        } catch {
+          // Fallback to /api/vendor/generate if WebCrypto Ed25519 is unavailable
+          const payload = {
+            req: loadedReq && loadedReq.fingerprint === hwid ? loadedReq : null,
+            fingerprint: hwid,
+            customer_id: customerId.value.trim(),
+            business_name: businessName.value.trim(),
+            contact_info: contactInfo.value.trim(),
+            duration_days: days,
+          };
+          const res = await fetch('/api/vendor/generate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!data.success) {
+            throw new Error(data.error?.message || 'Failed to generate license');
+          }
+          generatedLicense = data.data.license;
+          generatedReceipt = data.data.receipt;
+        }
+
+        resultCard.style.display = 'block';
+        receiptContent.textContent = generatedReceipt;
+        showAlert('success', `✅ License generated for ${days} day(s)! Click "Download Customer License (.jslic)" below.`);
+      } catch (err) {
+        showAlert('error', err.message);
+      } finally {
+        checkReady();
+        generateBtn.textContent = 'Digitally Sign & Generate Customer License (.jslic)';
+      }
+    });
+
+    downloadLicBtn.addEventListener('click', () => {
+      if (!generatedLicense) return;
+      const blob = new Blob([JSON.stringify(generatedLicense, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const days = parseInt(durationDays.value, 10) || 7;
+      a.download = `jewel_suite_license_${generatedLicense.customer_id}_${days}days.jslic`;
+      a.click();
+    });
+
+    printReceiptBtn.addEventListener('click', () => {
+      const w = window.open('', '_blank');
+      w.document.write(`<pre style="font-family: monospace; font-size: 14px; padding: 24px;">${generatedReceipt}</pre>`);
+      w.document.close();
+      w.print();
+    });
+  </script>
+</body>
+</html>

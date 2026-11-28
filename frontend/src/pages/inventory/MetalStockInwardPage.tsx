@@ -17,6 +17,8 @@ import {
   AlertTriangle,
   ArrowDownLeft,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './MetalStockInwardPage.css';
 
 export const MetalStockInwardPage: React.FC = () => {
@@ -624,7 +626,71 @@ export const MetalStockInwardPage: React.FC = () => {
                 Latest inward entries tracked by fine weight and live benchmark valuation
               </p>
             </div>
-            <span className="text-xs text-muted font-mono">{recentMetalStock.length} items</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+              <ExportButtons
+                onExportPdf={() =>
+                  exportToPdf({
+                    title: 'Metal Stock Inward Register',
+                    subtitle: `Recent Inward Entries: ${recentMetalStock.length}`,
+                    fileName: 'Metal_Stock_Inward',
+                    landscape: true,
+                    columns: [
+                      { header: 'Tag No' },
+                      { header: 'Item Name' },
+                      { header: 'Metal' },
+                      { header: 'Gross (g)', align: 'right' },
+                      { header: 'Less (g)', align: 'right' },
+                      { header: 'Net (g)', align: 'right' },
+                      { header: 'Tunch %', align: 'right' },
+                      { header: 'Fine (g)', align: 'right' },
+                      { header: 'Status' },
+                    ],
+                    rows: recentMetalStock.map((it) => [
+                      it.tag_no || '-',
+                      it.product_name || '-',
+                      it.metal_name || '-',
+                      Number(it.gross_weight || 0).toFixed(3),
+                      Number(it.less_weight || 0).toFixed(3),
+                      Number(it.net_weight || 0).toFixed(3),
+                      Number(it.tunch_percent || 0).toFixed(2),
+                      Number(it.fine_weight || 0).toFixed(4),
+                      it.status || '-',
+                    ]),
+                  })
+                }
+                onExportExcel={() =>
+                  exportToExcelCsv({
+                    title: 'Metal Stock Inward Register',
+                    subtitle: `Recent Inward Entries: ${recentMetalStock.length}`,
+                    fileName: 'Metal_Stock_Inward',
+                    columns: [
+                      { header: 'Tag No' },
+                      { header: 'Item Name' },
+                      { header: 'Metal' },
+                      { header: 'Gross (g)', align: 'right' },
+                      { header: 'Less (g)', align: 'right' },
+                      { header: 'Net (g)', align: 'right' },
+                      { header: 'Tunch %', align: 'right' },
+                      { header: 'Fine (g)', align: 'right' },
+                      { header: 'Status' },
+                    ],
+                    rows: recentMetalStock.map((it) => [
+                      it.tag_no || '-',
+                      it.product_name || '-',
+                      it.metal_name || '-',
+                      Number(it.gross_weight || 0).toFixed(3),
+                      Number(it.less_weight || 0).toFixed(3),
+                      Number(it.net_weight || 0).toFixed(3),
+                      Number(it.tunch_percent || 0).toFixed(2),
+                      Number(it.fine_weight || 0).toFixed(4),
+                      it.status || '-',
+                    ]),
+                  })
+                }
+                disabled={recentMetalStock.length === 0}
+              />
+              <span className="text-xs text-muted font-mono">{recentMetalStock.length} items</span>
+            </div>
           </div>
 
           <div className="table-responsive">

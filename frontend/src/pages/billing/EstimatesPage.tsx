@@ -27,6 +27,8 @@ import {
   parseDecimalInput,
 } from '../../utils/precision';
 import Decimal from 'decimal.js';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf, UniversalExportOptions } from '../../utils/universalExport';
 import './EstimatesPage.css';
 
 export interface QuotationEstimate {
@@ -320,7 +322,74 @@ export const EstimatesPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="estimates-header-actions">
+        <div className="estimates-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() => {
+              const opts: UniversalExportOptions = {
+                title: 'Quotations & Estimates Register',
+                subtitle: `Total Quotations: ${estimates.length}`,
+                fileName: 'Quotations_Estimates',
+                landscape: true,
+                columns: [
+                  { header: 'Estimate #' },
+                  { header: 'Date' },
+                  { header: 'Valid Until' },
+                  { header: 'Customer' },
+                  { header: 'Item' },
+                  { header: 'Net Wt (g)', align: 'right' },
+                  { header: 'Taxable (₹)', align: 'right' },
+                  { header: 'GST (₹)', align: 'right' },
+                  { header: 'Grand Total (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: estimates.map((e) => [
+                  e.estimate_number,
+                  e.estimate_date,
+                  e.valid_until,
+                  e.customer_name,
+                  e.item_name,
+                  Number(e.net_weight || 0).toFixed(3),
+                  Number(e.taxable_amount || 0).toFixed(2),
+                  Number(e.gst_amount || 0).toFixed(2),
+                  Number(e.grand_total || 0).toFixed(2),
+                  e.status,
+                ]),
+              };
+              exportToPdf(opts);
+            }}
+            onExportExcel={() => {
+              exportToExcelCsv({
+                title: 'Quotations & Estimates Register',
+                subtitle: `Total Quotations: ${estimates.length}`,
+                fileName: 'Quotations_Estimates',
+                columns: [
+                  { header: 'Estimate #' },
+                  { header: 'Date' },
+                  { header: 'Valid Until' },
+                  { header: 'Customer' },
+                  { header: 'Item' },
+                  { header: 'Net Wt (g)', align: 'right' },
+                  { header: 'Taxable (₹)', align: 'right' },
+                  { header: 'GST (₹)', align: 'right' },
+                  { header: 'Grand Total (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: estimates.map((e) => [
+                  e.estimate_number,
+                  e.estimate_date,
+                  e.valid_until,
+                  e.customer_name,
+                  e.item_name,
+                  Number(e.net_weight || 0).toFixed(3),
+                  Number(e.taxable_amount || 0).toFixed(2),
+                  Number(e.gst_amount || 0).toFixed(2),
+                  Number(e.grand_total || 0).toFixed(2),
+                  e.status,
+                ]),
+              });
+            }}
+            disabled={estimates.length === 0}
+          />
           <button
             type="button"
             className="btn btn-primary"

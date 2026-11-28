@@ -199,6 +199,117 @@
 .metric-tag.gold { background: rgba(184, 134, 11, 0.12); color: #B8860B; }
 .metric-tag.purple { background: rgba(124, 58, 237, 0.12); color: #7C3AED; }
 
+/* Profit Formula Banner */
+.profit-formula-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: linear-gradient(135deg, #FFFDF5 0%, #FEF3C7 100%);
+  border: 1px solid #FCD34D;
+  border-radius: 10px;
+  padding: 0.7rem 1rem;
+  margin-bottom: 1.25rem;
+  font-size: 0.78rem;
+  color: #78350F;
+}
+
+.profit-formula-banner .formula-icon {
+  color: #B45309;
+  flex-shrink: 0;
+}
+
+/* Metal-wise Profit Strip */
+.profit-metal-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.profit-metal-card {
+  background: #FFFFFF;
+  border: 1px solid var(--border-default, #DDD2BA);
+  border-radius: 12px;
+  padding: 1rem 1.2rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+}
+
+.profit-metal-card.is-gold {
+  border-left: 4px solid #D4AF37;
+  background: linear-gradient(135deg, #FFFDF7 0%, #FFFFFF 60%);
+}
+
+.profit-metal-card.is-silver {
+  border-left: 4px solid #0284C7;
+  background: linear-gradient(135deg, #F8FAFC 0%, #FFFFFF 60%);
+}
+
+.pm-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.75rem;
+  padding-bottom: 0.5rem;
+  border-bottom: 1px dashed #E5E7EB;
+}
+
+.pm-name {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.pm-rate {
+  font-size: 0.72rem;
+  color: #6B7280;
+  background: #F3F4F6;
+  padding: 0.15rem 0.5rem;
+  border-radius: 999px;
+}
+
+.pm-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.65rem;
+}
+
+@media (max-width: 768px) {
+  .pm-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+.pm-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.pm-lbl {
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #6B7280;
+  text-transform: uppercase;
+}
+
+.pm-val {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.profit-ws-pill {
+  display: inline-block;
+  margin-top: 2px;
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+}
+
 .metric-label {
   font-size: 0.72rem;
   font-weight: 600;

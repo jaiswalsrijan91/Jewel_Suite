@@ -16,6 +16,8 @@ import {
   Building,
   Coins,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const CustomersPage: React.FC = () => {
@@ -174,6 +176,64 @@ export const CustomersPage: React.FC = () => {
           <p>Manage retail, wholesale, and girvi clients with contact and opening balance records</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Customers Directory & Khata Balances',
+                subtitle: `Total Customers Shown: ${customers.length}`,
+                fileName: 'Customers_List',
+                landscape: true,
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Customer Name' },
+                  { header: 'Type' },
+                  { header: 'Phone' },
+                  { header: 'Address' },
+                  { header: 'Cash Balance (₹)', align: 'right' },
+                  { header: 'Gold Bal (g)', align: 'right' },
+                  { header: 'Silver Bal (g)', align: 'right' },
+                ],
+                rows: customers.map((c: any) => [
+                  c.customer_code || '-',
+                  c.name || '-',
+                  c.customer_type || 'RETAIL',
+                  c.phone || '-',
+                  c.address || '-',
+                  Number(c.current_balance ?? c.opening_balance ?? 0).toFixed(2),
+                  Number(c.gold_balance ?? c.opening_gold_grams ?? 0).toFixed(3),
+                  Number(c.silver_balance ?? c.opening_silver_grams ?? 0).toFixed(3),
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Customers Directory & Khata Balances',
+                subtitle: `Total Customers Shown: ${customers.length}`,
+                fileName: 'Customers_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Customer Name' },
+                  { header: 'Type' },
+                  { header: 'Phone' },
+                  { header: 'Address' },
+                  { header: 'Cash Balance (₹)', align: 'right' },
+                  { header: 'Gold Bal (g)', align: 'right' },
+                  { header: 'Silver Bal (g)', align: 'right' },
+                ],
+                rows: customers.map((c: any) => [
+                  c.customer_code || '-',
+                  c.name || '-',
+                  c.customer_type || 'RETAIL',
+                  c.phone || '-',
+                  c.address || '-',
+                  Number(c.current_balance ?? c.opening_balance ?? 0).toFixed(2),
+                  Number(c.gold_balance ?? c.opening_gold_grams ?? 0).toFixed(3),
+                  Number(c.silver_balance ?? c.opening_silver_grams ?? 0).toFixed(3),
+                ]),
+              })
+            }
+            disabled={customers.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchCustomers()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

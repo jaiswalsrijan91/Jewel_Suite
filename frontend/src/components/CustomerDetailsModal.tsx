@@ -13,9 +13,13 @@ import {
   Loader2,
   AlertTriangle,
   CheckCircle,
+  Printer,
+  Download,
 } from 'lucide-react';
-import { Customer, LedgerEntry, PartyStatementSummary, PartyMetalBalanceSummary } from '../types';
+import { Customer, LedgerEntry, PartyStatementSummary, PartyMetalBalanceSummary, PartyMetalLedgerRecord } from '../types';
 import { financeApi } from '../services/finance';
+import { settingsApi, ShopProfile } from '../services/settings';
+import { printLedgerStatement, exportLedgerCsv } from '../utils/ledgerExport';
 import { useNavigate } from 'react-router-dom';
 import './CustomerDetailsModal.css';
 
@@ -34,14 +38,17 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
   const [statement, setStatement] = useState<PartyStatementSummary | null>(null);
   const [recentEntries, setRecentEntries] = useState<LedgerEntry[]>([]);
   const [metalBalances, setMetalBalances] = useState<PartyMetalBalanceSummary[]>([]);
+  const [metalEntries, setMetalEntries] = useState<PartyMetalLedgerRecord[]>([]);
+  const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
   const [loading, setLoading] = useState(false);
-  const [activeTab, setActiveTab] = useState<'LEDGER' | 'PROFILE'>('LEDGER');
+  const [activeTab, setActiveTab] = useState<'LEDGER' | 'METAL_LEDGER' | 'PROFILE'>('LEDGER');
 
   useEffect(() => {
     if (!isOpen || !customer) {
       setStatement(null);
       setRecentEntries([]);
       setMetalBalances([]);
+      setMetalEntries([]);
       return;
     }
 
@@ -49,14 +56,22 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
     Promise.all([
       financeApi.getCustomerLedger(customer.id, { pageSize: 20 }).catch(() => null),
       financeApi.getCustomerMetalBalances(customer.id).catch(() => []),
+      financeApi.getCustomerMetalLedger(customer.id, { pageSize: 20 }).catch(() => null),
+      settingsApi.getShopProfile().catch(() => null),
     ])
-      .then(([ledgerRes, metalRes]) => {
+      .then(([ledgerRes, metalRes, metalLedgerRes, shopRes]) => {
         if (ledgerRes) {
           setStatement(ledgerRes.statement || null);
           setRecentEntries(ledgerRes.items || []);
         }
         if (metalRes && Array.isArray(metalRes)) {
           setMetalBalances(metalRes);
+        }
+        if (metalLedgerRes && Array.isArray(metalLedgerRes.items)) {
+          setMetalEntries(metalLedgerRes.items);
+        }
+        if (shopRes) {
+          setShopProfile(shopRes);
         }
       })
       .finally(() => {
@@ -233,7 +248,15 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
             onClick={() => setActiveTab('LEDGER')}
           >
             <FileText size={14} />
-            <span>Recent Ledger & Khata History</span>
+            <span>Money Khata (₹)</span>
+          </button>
+          <button
+            type="button"
+            className={`customer-tab-btn ${activeTab === 'METAL_LEDGER' ? 'active' : ''}`}
+            onClick={() => setActiveTab('METAL_LEDGER')}
+          >
+            <Coins size={14} />
+            <span>Metal Khata (g) ({metalEntries.length})</span>
           </button>
           <button
             type="button"
@@ -324,6 +347,81 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
                               ) : (
                                 '—'
                               )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : activeTab === 'METAL_LEDGER' ? (
+            <div className="ledger-tab-content">
+              <div className="ledger-table-header-info">
+                <span className="table-caption">
+                  Metal weight history (Wholesale Fine-to-Fine & Metal Tenders) for <strong>{customer.name}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="open-full-ledger-link"
+                  onClick={handleOpenFullLedger}
+                >
+                  <span>Open Full Ledger Page</span>
+                  <ExternalLink size={12} />
+                </button>
+              </div>
+              <div className="ledger-table-wrapper">
+                <table className="customer-mini-ledger-table">
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Ref / Voucher</th>
+                      <th>Metal</th>
+                      <th>Particulars / Description</th>
+                      <th className="text-right">Debit / Baaki (g)</th>
+                      <th className="text-right">Credit / Jama (g)</th>
+                      <th className="text-right">Running Balance (g)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {metalEntries.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="text-center py-6 text-muted font-sans">
+                          No metal khata transactions recorded yet.
+                        </td>
+                      </tr>
+                    ) : (
+                      metalEntries.map((me) => {
+                        const isDr = me.debit_credit === 'DEBIT';
+                        return (
+                          <tr key={me.id}>
+                            <td className="font-mono text-xs whitespace-nowrap">
+                              {me.created_at?.split('T')[0]?.split(' ')[0] || '—'}
+                            </td>
+                            <td className="font-mono text-xs">
+                              <span className="voucher-pill">{me.reference_number || 'OPENING'}</span>
+                            </td>
+                            <td className="font-semibold text-xs">
+                              {me.metal_name || me.metal_code || 'Gold'}
+                            </td>
+                            <td className="particulars-cell">
+                              <span className="entry-desc">{me.description || me.entry_type}</span>
+                            </td>
+                            <td className="text-right font-mono text-rose font-semibold">
+                              {isDr ? `+${Number(me.weight || 0).toFixed(3)}g` : '—'}
+                            </td>
+                            <td className="text-right font-mono text-emerald font-semibold">
+                              {!isDr ? `−${Number(me.weight || 0).toFixed(3)}g` : '—'}
+                            </td>
+                            <td className="text-right font-mono text-xs">
+                              <span className={me.balance_after > 0 ? 'text-rose' : me.balance_after < 0 ? 'text-emerald' : 'text-muted'}>
+                                {me.balance_after > 0
+                                  ? `+${Number(me.balance_after).toFixed(3)}g (Due)`
+                                  : me.balance_after < 0
+                                  ? `${Number(me.balance_after).toFixed(3)}g (Jama)`
+                                  : '0.000g'}
+                              </span>
                             </td>
                           </tr>
                         );
@@ -453,6 +551,51 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
             <span>Customer ID: {customer.id}</span>
           </div>
           <div className="footer-actions">
+            <button
+              type="button"
+              className="btn-modal-close"
+              onClick={() =>
+                printLedgerStatement({
+                  partyKind: 'CUSTOMER',
+                  partyName: customer.name,
+                  partyCode: customer.customer_code,
+                  partyPhone: customer.phone,
+                  partyAddress: [customer.address, customer.city].filter(Boolean).join(', '),
+                  shopProfile,
+                  statement,
+                  currencyEntries: recentEntries,
+                  metalBalances,
+                  metalEntries,
+                  activeTab: activeTab === 'METAL_LEDGER' ? 'METAL' : 'CURRENCY',
+                })
+              }
+              title="Print or Save Khata Statement as PDF"
+            >
+              <Printer size={14} style={{ display: 'inline', marginRight: '4px' }} />
+              <span>Print / PDF</span>
+            </button>
+            <button
+              type="button"
+              className="btn-modal-close"
+              onClick={() =>
+                exportLedgerCsv({
+                  partyKind: 'CUSTOMER',
+                  partyName: customer.name,
+                  partyCode: customer.customer_code,
+                  partyPhone: customer.phone,
+                  shopProfile,
+                  statement,
+                  currencyEntries: recentEntries,
+                  metalBalances,
+                  metalEntries,
+                  activeTab: activeTab === 'METAL_LEDGER' ? 'METAL' : 'CURRENCY',
+                })
+              }
+              title="Export Khata Statement to CSV"
+            >
+              <Download size={14} style={{ display: 'inline', marginRight: '4px' }} />
+              <span>Export CSV</span>
+            </button>
             <button
               type="button"
               className="btn-full-ledger"

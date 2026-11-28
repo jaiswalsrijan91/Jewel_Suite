@@ -149,6 +149,7 @@ export interface SalesTotalsInput {
   discount_amount?: number;
   gst_rate?: number;
   exchange_amount?: number;
+  rate_cut_adjustment?: number;
   payments?: Array<{ amount: number }>;
 }
 
@@ -210,7 +211,10 @@ export function calculateSalesTotals(
   const round_off = roundCurrency(toDecimal(grand_total).minus(rawTotal));
 
   const exchange_amount = roundCurrency(Decimal.max(0, toDecimal(input.exchange_amount || 0)));
-  const net_payable = roundCurrency(toDecimal(grand_total).minus(toDecimal(exchange_amount)));
+  const rate_cut_adjustment = roundCurrency(toDecimal(input.rate_cut_adjustment || 0));
+  const net_payable = roundCurrency(
+    toDecimal(grand_total).minus(toDecimal(exchange_amount)).plus(toDecimal(rate_cut_adjustment))
+  );
 
   const amount_paid = roundCurrency(
     (input.payments || []).reduce((sum, p) => sum.plus(toDecimal(p.amount || 0)), new Decimal(0))

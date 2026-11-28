@@ -23,6 +23,13 @@ export interface SalesInvoice {
   grand_total: number;
 
   exchange_amount: number;
+  gold_rate_cut_weight?: number;
+  gold_rate_cut_rate?: number;
+  gold_rate_cut_amount?: number;
+  silver_rate_cut_weight?: number;
+  silver_rate_cut_rate?: number;
+  silver_rate_cut_amount?: number;
+  rate_cut_adjustment?: number;
   net_payable: number;
 
   amount_paid: number;
@@ -135,6 +142,13 @@ export const salesApi = {
     invoice_date?: string;
     discount_amount?: number;
     gst_rate?: number;
+    gold_rate_cut_weight?: number;
+    gold_rate_cut_rate?: number;
+    gold_rate_cut_amount?: number;
+    silver_rate_cut_weight?: number;
+    silver_rate_cut_rate?: number;
+    silver_rate_cut_amount?: number;
+    rate_cut_adjustment?: number;
     notes?: string;
     items?: {
       stock_item_id?: string;
@@ -170,6 +184,13 @@ export const salesApi = {
   }): Promise<SalesInvoiceDetails> {
     return request<SalesInvoiceDetails>('/api/sales/invoices', {
       method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  updateDraft(id: string, data: Record<string, any>): Promise<SalesInvoiceDetails> {
+    return request<SalesInvoiceDetails>(`/api/sales/invoices/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(data),
     });
   },

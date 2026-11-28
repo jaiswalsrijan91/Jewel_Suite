@@ -20,6 +20,7 @@
     "decimal.js": "^10.6.0",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",
+    "@jewel-suite/licensing": "file:../packages/licensing",
     "jewel-suite": "file:..",
     "jsonwebtoken": "^9.0.2",
     "uuid": "^11.0.5",

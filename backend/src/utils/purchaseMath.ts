@@ -137,6 +137,8 @@ export interface PurchaseTotalsInput {
   items: Array<{ item_amount: number }>;
   discount_amount?: number;
   gst_rate?: number;
+  exchange_amount?: number;
+  rate_cut_adjustment?: number;
   payments?: Array<{ amount: number }>;
 }
 
@@ -148,6 +150,9 @@ export interface PurchaseTotalsResult {
   gst_amount: number;
   round_off: number;
   grand_total: number;
+  exchange_amount: number;
+  rate_cut_adjustment: number;
+  net_payable: number;
   amount_paid: number;
   balance_amount: number;
 }
@@ -191,13 +196,20 @@ export function calculatePurchaseTotals(
   const grand_total = rawTotal.round().toNumber();
   const round_off = roundCurrency(toDecimal(grand_total).minus(rawTotal));
 
+  const exchange_amount = roundCurrency(Decimal.max(0, toDecimal(input.exchange_amount || 0)));
+  const rate_cut_adjustment = roundCurrency(toDecimal(input.rate_cut_adjustment || 0));
+  const net_payable = roundCurrency(
+    toDecimal(grand_total).minus(toDecimal(exchange_amount)).plus(toDecimal(rate_cut_adjustment))
+  );
+
   const amount_paid = roundCurrency(
     (input.payments || []).reduce((sum, p) => sum.plus(toDecimal(p.amount || 0)), new Decimal(0))
   );
 
-  const balance_amount = roundCurrency(
-    Decimal.max(0, toDecimal(grand_total).minus(toDecimal(amount_paid)))
-  );
+  const is_receivable_from_supplier = toDecimal(net_payable).isNegative();
+  const balance_amount = is_receivable_from_supplier
+    ? 0
+    : roundCurrency(Decimal.max(0, toDecimal(net_payable).minus(toDecimal(amount_paid))));
 
   return {
     subtotal,
@@ -207,6 +219,9 @@ export function calculatePurchaseTotals(
     gst_amount,
     round_off,
     grand_total,
+    exchange_amount,
+    rate_cut_adjustment,
+    net_payable,
     amount_paid,
     balance_amount,
   };

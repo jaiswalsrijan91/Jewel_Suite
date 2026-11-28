@@ -23,9 +23,17 @@ import { savingSchemeController } from '../controllers/savingScheme.controller.j
 import { reportsRoutes } from './reports.routes.js';
 import { settingsRoutes } from './settings.routes.js';
 import { userRoutes } from './user.routes.js';
+import { licenseRoutes } from './license.routes.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
+import { licenseGuard } from '../middleware/licenseGuard.js';
 
 export const apiRouter = Router();
+
+// License management (public for status & activation)
+apiRouter.use('/license', licenseRoutes);
+
+// Apply license guard globally to protect write transactions
+apiRouter.use(licenseGuard);
 
 apiRouter.use('/reports', reportsRoutes);
 apiRouter.use('/settings', settingsRoutes);

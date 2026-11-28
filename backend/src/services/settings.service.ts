@@ -46,18 +46,18 @@ export class SettingsService {
     let profile = shopRepository.getProfile();
     if (!profile) {
       shopRepository.create({
-        name: 'Jewel Suite Demo Store',
-        legal_name: 'Jewel Suite Private Limited',
-        owner_name: 'Shop Owner',
-        address: '101, Zaveri Bazaar',
-        city: 'Mumbai',
-        state: 'Maharashtra',
-        pincode: '400002',
+        name: 'Jewel Suite Store',
+        legal_name: '',
+        owner_name: '',
+        address: '',
+        city: '',
+        state: '',
+        pincode: '',
         country: 'India',
-        phone: '+91 9876543210',
-        email: 'store@jewelsuite.local',
-        gstin: '27AAAAA0000A1Z5',
-        pan: 'AAAAA0000A',
+        phone: '',
+        email: '',
+        gstin: '',
+        pan: '',
       });
       profile = shopRepository.getProfile()!;
     }
@@ -644,8 +644,8 @@ export class SettingsService {
       db_path: dbInfo.location,
       db_size_bytes: dbInfo.size_bytes,
       applied_migrations_count: dbInfo.migrations_applied,
-      support_phone: '+91 80000 12345',
-      support_email: 'support@jewelsuite.local',
+      support_phone: '+91 9565551550',
+      support_email: 'srijanatwork7@gmail.com',
     };
   }
 

@@ -21,6 +21,8 @@ import {
   parseDecimalInput,
 } from '../../utils/precision';
 import Decimal from 'decimal.js';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Workshop.css';
 
 export const JobsPage: React.FC = () => {
@@ -255,7 +257,65 @@ export const JobsPage: React.FC = () => {
             Track goldsmith artisan assignments, weight reconciliations, labour charges, and custody
           </div>
         </div>
-        <div className="workshop-actions">
+        <div className="workshop-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Workshop Job Cards Register',
+                subtitle: `Total Jobs Shown: ${jobs.length}`,
+                fileName: 'Workshop_Jobs_Register',
+                landscape: true,
+                columns: [
+                  { header: 'Job #' },
+                  { header: 'Karigar' },
+                  { header: 'Type' },
+                  { header: 'Issue Date' },
+                  { header: 'Issued Wt (g)', align: 'right' },
+                  { header: 'Returned Wt (g)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: jobs.map((j) => [
+                  j.job_number,
+                  j.karigar_name || '-',
+                  j.job_type || '-',
+                  j.issue_date || '-',
+                  Number(j.estimated_weight || 0).toFixed(3),
+                  Number(j.returned_weight || 0).toFixed(3),
+                  Number(j.actual_labour || j.estimated_labour || 0).toFixed(2),
+                  j.status,
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Workshop Job Cards Register',
+                subtitle: `Total Jobs Shown: ${jobs.length}`,
+                fileName: 'Workshop_Jobs_Register',
+                columns: [
+                  { header: 'Job #' },
+                  { header: 'Karigar' },
+                  { header: 'Type' },
+                  { header: 'Issue Date' },
+                  { header: 'Issued Wt (g)', align: 'right' },
+                  { header: 'Returned Wt (g)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: jobs.map((j) => [
+                  j.job_number,
+                  j.karigar_name || '-',
+                  j.job_type || '-',
+                  j.issue_date || '-',
+                  Number(j.estimated_weight || 0).toFixed(3),
+                  Number(j.returned_weight || 0).toFixed(3),
+                  Number(j.actual_labour || j.estimated_labour || 0).toFixed(2),
+                  j.status,
+                ]),
+              })
+            }
+            disabled={jobs.length === 0}
+          />
           <button className="btn-primary" onClick={() => setShowCreateModal(true)}>
             <Plus size={16} /> Create Job Card
           </button>

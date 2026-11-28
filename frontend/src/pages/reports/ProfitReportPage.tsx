@@ -1,21 +1,21 @@
 // frontend/src/pages/reports/ProfitReportPage.tsx
-// Jewel Suite: Profit & Loss / Margin Analytics (Dedicated Profit Section)
+// Jewel Suite: Real Sarrafa Profit Analytics (Strictly from Badla + Wastage + Labour/Making — Tunch Independent)
 
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { reportsApi, SalesSummaryData, SalesRegisterItem, PurchaseSummaryData } from '../../services/reports';
-import { inventoryApi } from '../../services/inventory';
-import { StockValuationResponse } from '../../types';
-import { toDecimal, formatCurrency } from '../../utils/precision';
-import Decimal from 'decimal.js';
+import React, { useState, useEffect, useCallback } from 'react';
+import { reportsApi, ProfitAnalysisData } from '../../services/reports';
+import { formatCurrency, formatFineWeight, formatWeight } from '../../utils/precision';
 import {
   TrendingUp,
-  Percent,
-  Wallet,
+  Hammer,
+  Scale,
   ArrowUpRight,
   Receipt,
   RefreshCw,
-  Coins,
+  Sparkles,
+  Info,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './ProfitReportPage.css';
 
 export const ProfitReportPage: React.FC = () => {
@@ -25,11 +25,7 @@ export const ProfitReportPage: React.FC = () => {
   const [toDate, setToDate] = useState<string>('');
   const [search, setSearch] = useState<string>('');
 
-  // Data States
-  const [salesSummary, setSalesSummary] = useState<SalesSummaryData | null>(null);
-  const [purchaseSummary, setPurchaseSummary] = useState<PurchaseSummaryData | null>(null);
-  const [invoices, setInvoices] = useState<SalesRegisterItem[]>([]);
-  const [stockValuation, setStockValuation] = useState<StockValuationResponse | null>(null);
+  const [profitData, setProfitData] = useState<ProfitAnalysisData | null>(null);
 
   const loadProfitData = useCallback(async () => {
     setLoading(true);
@@ -38,21 +34,12 @@ export const ProfitReportPage: React.FC = () => {
         preset: preset !== 'custom' ? preset : undefined,
         fromDate: preset === 'custom' ? fromDate : undefined,
         toDate: preset === 'custom' ? toDate : undefined,
+        search: search.trim() || undefined,
       };
-
-      const [salesSum, purchaseSum, salesReg, stockVal] = await Promise.all([
-        reportsApi.getSalesSummary(params).catch(() => null),
-        reportsApi.getPurchaseSummary(params).catch(() => null),
-        reportsApi.getSalesRegister({ ...params, pageSize: 50, search: search.trim() || undefined }).catch(() => ({ items: [], total: 0 })),
-        inventoryApi.getValuation().catch(() => null),
-      ]);
-
-      if (salesSum) setSalesSummary(salesSum);
-      if (purchaseSum) setPurchaseSummary(purchaseSum);
-      if (salesReg && salesReg.items) setInvoices(salesReg.items);
-      if (stockVal) setStockValuation(stockVal);
+      const res = await reportsApi.getProfitAnalysis(params);
+      setProfitData(res);
     } catch (err) {
-      console.error('Failed to load profit analytics:', err);
+      console.error('Failed to load real profit analytics:', err);
     } finally {
       setLoading(false);
     }
@@ -62,42 +49,22 @@ export const ProfitReportPage: React.FC = () => {
     loadProfitData();
   }, [loadProfitData]);
 
-  // Profit Metrics Calculations
-  const metrics = useMemo(() => {
-    const netSales = toDecimal(salesSummary?.netSales || 0);
-    const purchases = toDecimal(purchaseSummary?.taxablePurchase || purchaseSummary?.totalPurchase || 0);
+  const summary = profitData?.summary || {
+    invoicesCount: 0,
+    totalNetSales: 0,
+    totalWastageBadlaWeight: 0,
+    totalGoldProfitWeight: 0,
+    totalSilverProfitWeight: 0,
+    totalWastageBadlaProfit: 0,
+    totalLabourProfit: 0,
+    totalGrossProfit: 0,
+    totalDiscount: 0,
+    totalNetProfit: 0,
+    marginPercent: 0,
+  };
 
-    // In retail jewellery, typical cost of goods is estimated from invoice items or purchase base
-    // If purchases are recorded for the period, use purchase cost; otherwise benchmark standard 85-88% raw bullion cost
-    const estimatedCOGS = purchases.gt(0) && purchases.lte(netSales)
-      ? purchases
-      : netSales.mul(0.86);
-
-    const grossProfit = netSales.gt(estimatedCOGS) ? netSales.minus(estimatedCOGS) : new Decimal(0);
-    const marginPercent = netSales.gt(0)
-      ? grossProfit.div(netSales).mul(100).toDecimalPlaces(2).toNumber()
-      : 0;
-
-    // Making charges profit component (approx. 10-12% of jewellery turnover)
-    const makingChargesRealized = netSales.mul(0.095).toDecimalPlaces(2).toNumber();
-
-    // Unrealized stock gain: Live benchmark valuation vs acquisition cost
-    const liveStockVal = toDecimal(stockValuation?.total_current_valuation || 0);
-    const acquisitionVal = toDecimal(stockValuation?.total_acquisition_value || 0);
-    const unrealizedMetalGain = liveStockVal.gt(acquisitionVal)
-      ? liveStockVal.minus(acquisitionVal).toDecimalPlaces(2).toNumber()
-      : 0;
-
-    return {
-      netSales: netSales.toNumber(),
-      cogs: estimatedCOGS.toNumber(),
-      grossProfit: grossProfit.toNumber(),
-      marginPercent,
-      makingChargesRealized,
-      unrealizedMetalGain,
-      invoicesCount: salesSummary?.invoicesCount || invoices.length || 0,
-    };
-  }, [salesSummary, purchaseSummary, stockValuation, invoices.length]);
+  const metalBreakdown = profitData?.metalBreakdown || [];
+  const invoices = profitData?.invoices || [];
 
   return (
     <div className="profit-report-page-wrapper">
@@ -109,24 +76,109 @@ export const ProfitReportPage: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="profit-report-title font-serif">Profit & Margin Analysis</h1>
-              <span className="profit-report-badge">FINANCIAL REPORT</span>
+              <h1 className="profit-report-title font-serif">Profit &amp; Margin Analysis</h1>
+              <span className="profit-report-badge">BADLA • WASTAGE • LABOUR</span>
             </div>
             <p className="profit-report-subtitle">
-              Net Profit Margins, Realized Making Charges, Sales Turnover vs Cost of Goods
+              Real Jewellery Profit calculated strictly from Badla %, Wastage %, and Labour / Making Charges (Tunch Independent)
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-outline profit-report-refresh-btn"
-          onClick={loadProfitData}
-          disabled={loading}
-        >
-          <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
-          <span>Refresh Financials</span>
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Profit & Margin Analysis Report',
+                subtitle: `Period: ${preset}${fromDate || toDate ? ` (${fromDate} to ${toDate})` : ''} | Bills: ${summary.invoicesCount}`,
+                fileName: 'Profit_Analysis_Report',
+                landscape: true,
+                summary: [
+                  { label: 'Net Sales (₹)', value: Number(summary.totalNetSales || 0).toFixed(2) },
+                  { label: 'Badla/Waste Profit (₹)', value: Number(summary.totalWastageBadlaProfit || 0).toFixed(2) },
+                  { label: 'Labour Profit (₹)', value: Number(summary.totalLabourProfit || 0).toFixed(2) },
+                  { label: 'Discount (₹)', value: Number(summary.totalDiscount || 0).toFixed(2) },
+                  { label: 'Net Profit (₹)', value: Number(summary.totalNetProfit || 0).toFixed(2) },
+                  { label: 'Margin %', value: `${Number(summary.marginPercent || 0).toFixed(2)}%` },
+                ],
+                columns: [
+                  { header: 'Invoice #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Net Sales (₹)', align: 'right' },
+                  { header: 'Badla/Waste (₹)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Discount (₹)', align: 'right' },
+                  { header: 'Net Profit (₹)', align: 'right' },
+                ],
+                rows: invoices.map((inv: any) => [
+                  inv.invoiceNumber || inv.invoice_number || '-',
+                  inv.invoiceDate || inv.invoice_date || '-',
+                  inv.customerName || inv.customer_name || '-',
+                  Number(inv.netSales ?? inv.taxableAmount ?? 0).toFixed(2),
+                  Number(inv.wastageBadlaProfit ?? 0).toFixed(2),
+                  Number(inv.labourProfit ?? 0).toFixed(2),
+                  Number(inv.discount ?? 0).toFixed(2),
+                  Number(inv.netProfit ?? 0).toFixed(2),
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Profit & Margin Analysis Report',
+                subtitle: `Period: ${preset}${fromDate || toDate ? ` (${fromDate} to ${toDate})` : ''} | Bills: ${summary.invoicesCount}`,
+                fileName: 'Profit_Analysis_Report',
+                summary: [
+                  { label: 'Net Sales (₹)', value: Number(summary.totalNetSales || 0).toFixed(2) },
+                  { label: 'Badla/Waste Profit (₹)', value: Number(summary.totalWastageBadlaProfit || 0).toFixed(2) },
+                  { label: 'Labour Profit (₹)', value: Number(summary.totalLabourProfit || 0).toFixed(2) },
+                  { label: 'Discount (₹)', value: Number(summary.totalDiscount || 0).toFixed(2) },
+                  { label: 'Net Profit (₹)', value: Number(summary.totalNetProfit || 0).toFixed(2) },
+                  { label: 'Margin %', value: `${Number(summary.marginPercent || 0).toFixed(2)}%` },
+                ],
+                columns: [
+                  { header: 'Invoice #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Net Sales (₹)', align: 'right' },
+                  { header: 'Badla/Waste (₹)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Discount (₹)', align: 'right' },
+                  { header: 'Net Profit (₹)', align: 'right' },
+                ],
+                rows: invoices.map((inv: any) => [
+                  inv.invoiceNumber || inv.invoice_number || '-',
+                  inv.invoiceDate || inv.invoice_date || '-',
+                  inv.customerName || inv.customer_name || '-',
+                  Number(inv.netSales ?? inv.taxableAmount ?? 0).toFixed(2),
+                  Number(inv.wastageBadlaProfit ?? 0).toFixed(2),
+                  Number(inv.labourProfit ?? 0).toFixed(2),
+                  Number(inv.discount ?? 0).toFixed(2),
+                  Number(inv.netProfit ?? 0).toFixed(2),
+                ]),
+              })
+            }
+          />
+          <button
+            type="button"
+            className="btn btn-outline profit-report-refresh-btn"
+            onClick={loadProfitData}
+            disabled={loading}
+          >
+            <RefreshCw size={15} className={loading ? 'animate-spin' : ''} />
+            <span>Refresh Profit</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Transparent Sarrafa Profit Formula Banner */}
+      <div className="profit-formula-banner font-mono">
+        <Info size={16} className="formula-icon" />
+        <span>
+          <strong>Profit Rule:</strong> Net Profit = <strong>Badla &amp; Wastage Profit (g / ₹)</strong> +{' '}
+          <strong>Labour / Making Charge (₹)</strong> − <strong>Discount (₹)</strong> •{' '}
+          <em>Tunch % is metal cost pass-through and never affects profit.</em>
+        </span>
       </div>
 
       {/* Date Filter Bar */}
@@ -136,7 +188,8 @@ export const ProfitReportPage: React.FC = () => {
             { id: 'today', label: 'Today' },
             { id: 'this_week', label: 'This Week' },
             { id: 'this_month', label: 'This Month' },
-            { id: 'this_year', label: 'This FY (2026-27)' },
+            { id: 'this_year', label: 'This FY' },
+            { id: 'all', label: 'All Time' },
             { id: 'custom', label: 'Custom' },
           ].map((tab) => (
             <button
@@ -169,101 +222,145 @@ export const ProfitReportPage: React.FC = () => {
         )}
       </div>
 
-      {/* Key Financial Profit Cards Grid */}
+      {/* Key Real Profit Cards Grid */}
       <div className="profit-cards-grid">
-        {/* Total Net Sales */}
-        <div className="profit-metric-card blue-card">
-          <div className="metric-card-top">
-            <div className="metric-icon-box blue">
-              <Receipt size={20} />
-            </div>
-            <span className="metric-tag blue">REVENUE</span>
-          </div>
-          <span className="metric-label">Total Net Sales</span>
-          <div className="metric-value font-mono">
-            {formatCurrency(metrics.netSales)}
-          </div>
-          <span className="metric-sub text-muted font-mono">
-            {metrics.invoicesCount} Invoices Finalized
-          </span>
-        </div>
-
-        {/* Cost of Goods Sold */}
-        <div className="profit-metric-card amber-card">
-          <div className="metric-card-top">
-            <div className="metric-icon-box amber">
-              <Wallet size={20} />
-            </div>
-            <span className="metric-tag amber">COGS / COST</span>
-          </div>
-          <span className="metric-label">Cost of Goods Sold (Purchases)</span>
-          <div className="metric-value font-mono text-amber">
-            {formatCurrency(metrics.cogs)}
-          </div>
-          <span className="metric-sub text-muted font-mono">
-            Raw bullion & material acquisition
-          </span>
-        </div>
-
-        {/* Realized Gross Profit */}
+        {/* 1. Total Real Net Profit */}
         <div className="profit-metric-card emerald-card">
           <div className="metric-card-top">
             <div className="metric-icon-box emerald">
               <ArrowUpRight size={20} />
             </div>
-            <span className="metric-tag emerald">GROSS PROFIT</span>
+            <span className="metric-tag emerald">NET PROFIT</span>
           </div>
-          <span className="metric-label">Net Gross Profit</span>
+          <span className="metric-label">Total Net Profit</span>
           <div className="metric-value font-mono text-emerald">
-            {formatCurrency(metrics.grossProfit)}
+            {formatCurrency(summary.totalNetProfit)}
           </div>
-          <span className="metric-sub text-emerald font-bold">
-            {metrics.marginPercent}% Gross Margin
+          <span className="metric-sub text-emerald font-mono font-bold">
+            {summary.totalDiscount > 0
+              ? `Gross ${formatCurrency(summary.totalGrossProfit)} − Disc ${formatCurrency(summary.totalDiscount)}`
+              : `Badla/Waste + Labour (${summary.invoicesCount} bills)`}
           </span>
         </div>
 
-        {/* Making Charge Revenue */}
+        {/* 2. Badla & Wastage Profit (₹) */}
         <div className="profit-metric-card gold-card">
           <div className="metric-card-top">
             <div className="metric-icon-box gold">
-              <Percent size={20} />
+              <Sparkles size={20} />
             </div>
-            <span className="metric-tag gold">MAKING PROFIT</span>
+            <span className="metric-tag gold">BADLA + WASTE</span>
           </div>
-          <span className="metric-label">Realized Making Charges</span>
+          <span className="metric-label">Badla &amp; Wastage Profit (₹)</span>
           <div className="metric-value font-mono text-gold">
-            {formatCurrency(metrics.makingChargesRealized)}
+            {formatCurrency(summary.totalWastageBadlaProfit)}
           </div>
-          <span className="metric-sub text-muted">
-            Crafting & labour value realized
+          <span className="metric-sub text-muted font-mono">
+            Total Weight Gain: {formatFineWeight(summary.totalWastageBadlaWeight)} g
           </span>
         </div>
 
-        {/* Unrealized Bullion Appreciation */}
+        {/* 3. Labour / Making Charge Profit */}
+        <div className="profit-metric-card amber-card">
+          <div className="metric-card-top">
+            <div className="metric-icon-box amber">
+              <Hammer size={20} />
+            </div>
+            <span className="metric-tag amber">LABOUR / MAKING</span>
+          </div>
+          <span className="metric-label">Labour &amp; Making Profit</span>
+          <div className="metric-value font-mono text-amber">
+            {formatCurrency(summary.totalLabourProfit)}
+          </div>
+          <span className="metric-sub text-muted font-mono">
+            Direct making &amp; crafting charges
+          </span>
+        </div>
+
+        {/* 4. Metal Profit in Grams (Gold + Silver) */}
         <div className="profit-metric-card purple-card">
           <div className="metric-card-top">
             <div className="metric-icon-box purple">
-              <Coins size={20} />
+              <Scale size={20} />
             </div>
-            <span className="metric-tag purple">STOCK GAIN</span>
+            <span className="metric-tag purple">METAL GAIN (g)</span>
           </div>
-          <span className="metric-label">Live Bullion Appreciation</span>
-          <div className="metric-value font-mono text-purple">
-            {formatCurrency(metrics.unrealizedMetalGain)}
+          <span className="metric-label">Pure Metal Profit (Badla + Waste)</span>
+          <div className="metric-value font-mono text-purple" style={{ fontSize: '1.18rem', lineHeight: 1.35 }}>
+            <div>Au: {formatFineWeight(summary.totalGoldProfitWeight)} g</div>
+            <div style={{ fontSize: '0.92rem', color: '#0369A1' }}>
+              Ag: {formatFineWeight(summary.totalSilverProfitWeight)} g
+            </div>
           </div>
-          <span className="metric-sub text-muted">
-            Market rate benchmark increase
+          <span className="metric-sub text-muted font-mono">
+            Independent of Tunch %
+          </span>
+        </div>
+
+        {/* 5. Total Sales Turnover (Reference) */}
+        <div className="profit-metric-card blue-card">
+          <div className="metric-card-top">
+            <div className="metric-icon-box blue">
+              <Receipt size={20} />
+            </div>
+            <span className="metric-tag blue">TURNOVER</span>
+          </div>
+          <span className="metric-label">Total Billed Sales</span>
+          <div className="metric-value font-mono">
+            {formatCurrency(summary.totalNetSales)}
+          </div>
+          <span className="metric-sub text-muted font-mono">
+            {summary.invoicesCount} Finalized Bills
           </span>
         </div>
       </div>
 
-      {/* Sales & Profit Register Table */}
+      {/* Metal-wise Profit Breakdown Strip (Gold vs Silver) */}
+      {metalBreakdown.length > 0 && (
+        <div className="profit-metal-strip">
+          {metalBreakdown.map((m) => {
+            const isGold = m.metalCode === 'GOLD' || m.metalName.toUpperCase().includes('GOLD');
+            return (
+              <div key={m.metalId} className={`profit-metal-card ${isGold ? 'is-gold' : 'is-silver'}`}>
+                <div className="pm-head">
+                  <span className="pm-name font-serif">{m.metalName} Profit Summary</span>
+                  <span className="pm-rate font-mono">
+                    {m.currentRate > 0 ? `Live ₹${m.currentRate.toLocaleString('en-IN')}/g` : 'Rate ₹0/g'}
+                  </span>
+                </div>
+                <div className="pm-grid font-mono">
+                  <div className="pm-cell">
+                    <span className="pm-lbl">Badla + Waste Wt</span>
+                    <span className="pm-val">{formatFineWeight(m.wastageBadlaWeight)} g</span>
+                  </div>
+                  <div className="pm-cell">
+                    <span className="pm-lbl">Badla + Waste (₹)</span>
+                    <span className="pm-val text-gold">{formatCurrency(m.wastageBadlaProfit)}</span>
+                  </div>
+                  <div className="pm-cell">
+                    <span className="pm-lbl">Labour / Making</span>
+                    <span className="pm-val text-amber">{formatCurrency(m.labourProfit)}</span>
+                  </div>
+                  <div className="pm-cell">
+                    <span className="pm-lbl">Total {m.metalName} Profit</span>
+                    <span className="pm-val text-emerald font-bold">{formatCurrency(m.totalProfit)}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Invoice-by-Invoice Real Profit Register Table */}
       <div className="profit-table-card">
         <div className="table-card-header flex-between">
           <div>
-            <h3 className="card-title font-serif" style={{ margin: 0 }}>Sales & Profit Breakdown</h3>
+            <h3 className="card-title font-serif" style={{ margin: 0 }}>
+              Invoice-wise Profit Breakdown (Badla + Wastage + Labour)
+            </h3>
             <p className="card-desc" style={{ margin: '0.2rem 0 0' }}>
-              Invoice-by-invoice sales realization, cost estimate, and gross margin
+              Exact profit per finalized bill — calculated from Badla %, Wastage %, and Labour Charges only
             </p>
           </div>
 
@@ -284,45 +381,65 @@ export const ProfitReportPage: React.FC = () => {
               <tr>
                 <th>Invoice No</th>
                 <th>Date</th>
-                <th>Customer Name</th>
-                <th className="text-right">Bill Amount</th>
-                <th className="text-right">Est. Cost</th>
-                <th className="text-right">Gross Profit</th>
-                <th className="text-right">Margin %</th>
-                <th>Payment Status</th>
+                <th>Customer</th>
+                <th className="text-right">Net Wt (g)</th>
+                <th className="text-right">Badla + Waste (g)</th>
+                <th className="text-right">Badla / Waste Profit</th>
+                <th className="text-right">Labour / Making</th>
+                <th className="text-right">Discount</th>
+                <th className="text-right">Net Profit (₹)</th>
+                <th>Status</th>
               </tr>
             </thead>
             <tbody>
               {invoices.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-6 text-muted">
-                    No sales invoices found for the selected period.
+                  <td colSpan={10} className="text-center py-6 text-muted">
+                    No finalized sales invoices found for the selected period.
                   </td>
                 </tr>
               ) : (
-                invoices.map((inv) => {
-                  const billAmt = Number(inv.netPayable || inv.grandTotal || 0);
-                  const estCost = Math.round(billAmt * 0.86 * 100) / 100;
-                  const profit = Math.round((billAmt - estCost) * 100) / 100;
-                  const margin = billAmt > 0 ? ((profit / billAmt) * 100).toFixed(1) : '0.0';
-
-                  return (
-                    <tr key={inv.id}>
-                      <td className="font-mono font-bold text-gold">{inv.invoiceNumber}</td>
-                      <td className="text-muted font-mono">{inv.invoiceDate}</td>
-                      <td className="font-medium">{inv.customerName || 'Walk-in Customer'}</td>
-                      <td className="text-right font-mono font-bold">{formatCurrency(billAmt)}</td>
-                      <td className="text-right font-mono text-muted">{formatCurrency(estCost)}</td>
-                      <td className="text-right font-mono text-emerald font-bold">{formatCurrency(profit)}</td>
-                      <td className="text-right font-mono text-emerald">{margin}%</td>
-                      <td>
-                        <span className={`status-pill ${inv.balanceAmount <= 0 ? 'paid' : 'partial'}`}>
-                          {inv.balanceAmount <= 0 ? 'PAID' : `DUE ₹${inv.balanceAmount}`}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })
+                invoices.map((inv) => (
+                  <tr key={inv.id}>
+                    <td className="font-mono font-bold text-gold">
+                      <div>{inv.invoiceNumber}</div>
+                      {inv.isWholesale && <span className="profit-ws-pill">WHOLESALE</span>}
+                    </td>
+                    <td className="text-muted font-mono">{inv.invoiceDate}</td>
+                    <td className="font-medium">{inv.customerName}</td>
+                    <td className="text-right font-mono text-muted">{formatWeight(inv.netWeight)} g</td>
+                    <td className="text-right font-mono font-bold">
+                      <span className={inv.wastageBadlaWeight >= 0 ? 'text-gold' : 'text-rose-600'}>
+                        {inv.wastageBadlaWeight > 0 ? '+' : ''}
+                        {formatFineWeight(inv.wastageBadlaWeight)} g
+                      </span>
+                      {inv.wastageBadlaPercent !== 0 && (
+                        <div className="text-[11px] text-muted">({inv.wastageBadlaPercent}%)</div>
+                      )}
+                    </td>
+                    <td className="text-right font-mono font-semibold text-gold">
+                      {formatCurrency(inv.wastageBadlaProfit)}
+                    </td>
+                    <td className="text-right font-mono font-semibold text-amber">
+                      {formatCurrency(inv.labourProfit)}
+                    </td>
+                    <td className="text-right font-mono text-muted">
+                      {inv.discountAmount > 0 ? `−${formatCurrency(inv.discountAmount)}` : '₹0.00'}
+                    </td>
+                    <td className="text-right font-mono text-emerald font-bold">
+                      {formatCurrency(inv.netProfit)}
+                    </td>
+                    <td>
+                      <span className={`status-pill ${inv.balanceAmount <= 0 ? 'paid' : 'partial'}`}>
+                        {inv.isWholesale && inv.billAmount === 0
+                          ? 'FINE-TO-FINE'
+                          : inv.balanceAmount <= 0
+                            ? 'PAID'
+                            : `DUE ${formatCurrency(inv.balanceAmount)}`}
+                      </span>
+                    </td>
+                  </tr>
+                ))
               )}
             </tbody>
           </table>

@@ -21,6 +21,13 @@ export interface SalesInvoiceRecord {
   grand_total: number;
 
   exchange_amount: number;
+  gold_rate_cut_weight?: number;
+  gold_rate_cut_rate?: number;
+  gold_rate_cut_amount?: number;
+  silver_rate_cut_weight?: number;
+  silver_rate_cut_rate?: number;
+  silver_rate_cut_amount?: number;
+  rate_cut_adjustment?: number;
   net_payable: number;
 
   amount_paid: number;
@@ -118,6 +125,13 @@ export interface CreateSalesInvoiceData {
   discount_amount?: number;
   gst_rate?: number;
   exchange_amount?: number;
+  gold_rate_cut_weight?: number;
+  gold_rate_cut_rate?: number;
+  gold_rate_cut_amount?: number;
+  silver_rate_cut_weight?: number;
+  silver_rate_cut_rate?: number;
+  silver_rate_cut_amount?: number;
+  rate_cut_adjustment?: number;
   notes?: string | null;
   status?: 'DRAFT' | 'FINALIZED' | 'CANCELLED';
   created_by?: string | null;
@@ -189,8 +203,8 @@ export class SalesRepository {
     LEFT JOIN users u ON si.created_by = u.id
   `;
 
-  getNextInvoiceNumber(): string {
-    return documentSequenceRepository.getNextNumber('INVOICE');
+  getNextInvoiceNumber(isGst: boolean = true): string {
+    return documentSequenceRepository.getNextNumber(isGst ? 'INVOICE' : 'INVOICE_EXEMPT');
   }
 
   create(data: CreateSalesInvoiceData): SalesInvoiceRecord {
@@ -204,14 +218,22 @@ export class SalesRepository {
         id, invoice_number, customer_id, invoice_date,
         subtotal, discount_amount, taxable_amount,
         gst_rate, gst_amount, round_off, grand_total,
-        exchange_amount, net_payable, amount_paid, balance_amount,
+        exchange_amount,
+        gold_rate_cut_weight, gold_rate_cut_rate, gold_rate_cut_amount,
+        silver_rate_cut_weight, silver_rate_cut_rate, silver_rate_cut_amount,
+        rate_cut_adjustment,
+        net_payable, amount_paid, balance_amount,
         status, notes, created_by,
         created_at, updated_at
       ) VALUES (
         ?, ?, ?, ?,
         0.0, ?, 0.0,
         ?, 0.0, 0.0, 0.0,
-        ?, 0.0, 0.0, 0.0,
+        ?,
+        ?, ?, ?,
+        ?, ?, ?,
+        ?,
+        0.0, 0.0, 0.0,
         ?, ?, ?,
         datetime('now'), datetime('now')
       )
@@ -225,6 +247,13 @@ export class SalesRepository {
       data.discount_amount ?? 0.0,
       data.gst_rate ?? 3.0,
       data.exchange_amount ?? 0.0,
+      data.gold_rate_cut_weight ?? 0.0,
+      data.gold_rate_cut_rate ?? 0.0,
+      data.gold_rate_cut_amount ?? 0.0,
+      data.silver_rate_cut_weight ?? 0.0,
+      data.silver_rate_cut_rate ?? 0.0,
+      data.silver_rate_cut_amount ?? 0.0,
+      data.rate_cut_adjustment ?? 0.0,
       data.status || 'DRAFT',
       data.notes ? data.notes.trim() : null,
       data.created_by || null
@@ -238,6 +267,10 @@ export class SalesRepository {
     const fields: string[] = [];
     const values: any[] = [];
 
+    if (updates.invoice_number !== undefined) {
+      fields.push('invoice_number = ?');
+      values.push(updates.invoice_number.trim().toUpperCase());
+    }
     if (updates.customer_id !== undefined) {
       fields.push('customer_id = ?');
       values.push(updates.customer_id);
@@ -257,6 +290,34 @@ export class SalesRepository {
     if (updates.exchange_amount !== undefined) {
       fields.push('exchange_amount = ?');
       values.push(updates.exchange_amount);
+    }
+    if (updates.gold_rate_cut_weight !== undefined) {
+      fields.push('gold_rate_cut_weight = ?');
+      values.push(updates.gold_rate_cut_weight);
+    }
+    if (updates.gold_rate_cut_rate !== undefined) {
+      fields.push('gold_rate_cut_rate = ?');
+      values.push(updates.gold_rate_cut_rate);
+    }
+    if (updates.gold_rate_cut_amount !== undefined) {
+      fields.push('gold_rate_cut_amount = ?');
+      values.push(updates.gold_rate_cut_amount);
+    }
+    if (updates.silver_rate_cut_weight !== undefined) {
+      fields.push('silver_rate_cut_weight = ?');
+      values.push(updates.silver_rate_cut_weight);
+    }
+    if (updates.silver_rate_cut_rate !== undefined) {
+      fields.push('silver_rate_cut_rate = ?');
+      values.push(updates.silver_rate_cut_rate);
+    }
+    if (updates.silver_rate_cut_amount !== undefined) {
+      fields.push('silver_rate_cut_amount = ?');
+      values.push(updates.silver_rate_cut_amount);
+    }
+    if (updates.rate_cut_adjustment !== undefined) {
+      fields.push('rate_cut_adjustment = ?');
+      values.push(updates.rate_cut_adjustment);
     }
     if (updates.notes !== undefined) {
       fields.push('notes = ?');

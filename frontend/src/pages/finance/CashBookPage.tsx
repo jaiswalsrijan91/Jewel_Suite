@@ -9,6 +9,8 @@ import {
   Scale,
   Calendar,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Finance.css';
 import '../workshop/Workshop.css';
 
@@ -54,6 +56,76 @@ export const CashBookPage: React.FC = () => {
             Strict audit of physical counter currency receipts, cash disbursements, and running drawer balance
           </div>
         </div>
+        <ExportButtons
+          onExportPdf={() =>
+            exportToPdf({
+              title: 'Physical Cash Book Statement',
+              subtitle: `Period: ${fromDate || 'Beginning'} to ${toDate || 'Today'} | Entries: ${data?.items.length || 0}`,
+              fileName: 'Physical_Cash_Book',
+              landscape: true,
+              summary: data
+                ? [
+                    { label: 'Opening Cash (₹)', value: Number(data.opening_balance || 0).toFixed(2) },
+                    { label: 'Total Cash In (₹)', value: Number(data.total_cash_in || 0).toFixed(2) },
+                    { label: 'Total Cash Out (₹)', value: Number(data.total_cash_out || 0).toFixed(2) },
+                    { label: 'Closing Cash (₹)', value: Number(data.closing_balance || 0).toFixed(2) },
+                  ]
+                : undefined,
+              columns: [
+                { header: 'Date & Time' },
+                { header: 'Voucher / Ref No' },
+                { header: 'Description' },
+                { header: 'Counter Party' },
+                { header: 'Cash In (₹)', align: 'right' },
+                { header: 'Cash Out (₹)', align: 'right' },
+                { header: 'Running Balance (₹)', align: 'right' },
+              ],
+              rows: (data?.items || []).map((row) => [
+                row.date || '-',
+                row.reference_number || '-',
+                row.description || '-',
+                row.party_name || '-',
+                row.cash_in > 0 ? Number(row.cash_in).toFixed(2) : '',
+                row.cash_out > 0 ? Number(row.cash_out).toFixed(2) : '',
+                Number(row.running_balance || 0).toFixed(2),
+              ]),
+            })
+          }
+          onExportExcel={() =>
+            exportToExcelCsv({
+              title: 'Physical Cash Book Statement',
+              subtitle: `Period: ${fromDate || 'Beginning'} to ${toDate || 'Today'} | Entries: ${data?.items.length || 0}`,
+              fileName: 'Physical_Cash_Book',
+              summary: data
+                ? [
+                    { label: 'Opening Cash (₹)', value: Number(data.opening_balance || 0).toFixed(2) },
+                    { label: 'Total Cash In (₹)', value: Number(data.total_cash_in || 0).toFixed(2) },
+                    { label: 'Total Cash Out (₹)', value: Number(data.total_cash_out || 0).toFixed(2) },
+                    { label: 'Closing Cash (₹)', value: Number(data.closing_balance || 0).toFixed(2) },
+                  ]
+                : undefined,
+              columns: [
+                { header: 'Date & Time' },
+                { header: 'Voucher / Ref No' },
+                { header: 'Description' },
+                { header: 'Counter Party' },
+                { header: 'Cash In (₹)', align: 'right' },
+                { header: 'Cash Out (₹)', align: 'right' },
+                { header: 'Running Balance (₹)', align: 'right' },
+              ],
+              rows: (data?.items || []).map((row) => [
+                row.date || '-',
+                row.reference_number || '-',
+                row.description || '-',
+                row.party_name || '-',
+                row.cash_in > 0 ? Number(row.cash_in).toFixed(2) : '',
+                row.cash_out > 0 ? Number(row.cash_out).toFixed(2) : '',
+                Number(row.running_balance || 0).toFixed(2),
+              ]),
+            })
+          }
+          disabled={!data || data.items.length === 0}
+        />
       </div>
 
       {/* Summary Row */}

@@ -20,6 +20,8 @@ import {
   Scale,
   User,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const SuppliersPage: React.FC = () => {
@@ -234,6 +236,56 @@ export const SuppliersPage: React.FC = () => {
           <p>Bullion dealers, casting vendors, gemstone suppliers, and manufacturing houses</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Suppliers Directory & Khata Balances',
+                subtitle: `Total Suppliers Shown: ${suppliers.length}`,
+                fileName: 'Suppliers_List',
+                landscape: true,
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Supplier Name' },
+                  { header: 'Phone' },
+                  { header: 'GSTIN' },
+                  { header: 'Address' },
+                  { header: 'Balance (₹)', align: 'right' },
+                ],
+                rows: suppliers.map((s: any) => [
+                  s.supplier_code || '-',
+                  s.name || '-',
+                  s.phone || '-',
+                  s.gstin || '-',
+                  s.address || '-',
+                  Number(s.current_balance ?? s.opening_balance ?? 0).toFixed(2),
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Suppliers Directory & Khata Balances',
+                subtitle: `Total Suppliers Shown: ${suppliers.length}`,
+                fileName: 'Suppliers_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Supplier Name' },
+                  { header: 'Phone' },
+                  { header: 'GSTIN' },
+                  { header: 'Address' },
+                  { header: 'Balance (₹)', align: 'right' },
+                ],
+                rows: suppliers.map((s: any) => [
+                  s.supplier_code || '-',
+                  s.name || '-',
+                  s.phone || '-',
+                  s.gstin || '-',
+                  s.address || '-',
+                  Number(s.current_balance ?? s.opening_balance ?? 0).toFixed(2),
+                ]),
+              })
+            }
+            disabled={suppliers.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchSuppliers()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

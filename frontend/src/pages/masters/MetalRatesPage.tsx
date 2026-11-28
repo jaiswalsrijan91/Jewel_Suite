@@ -13,6 +13,8 @@ import {
   Calendar,
   User as UserIcon,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const MetalRatesPage: React.FC = () => {
@@ -147,6 +149,51 @@ export const MetalRatesPage: React.FC = () => {
           <p>Official jewellery benchmark rates for Gold, Silver, and Platinum. Invoices store rates used at the exact moment of sale.</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Daily Metal Benchmark Rates',
+                subtitle: `Active Board Rates: ${rates.length}`,
+                fileName: 'Metal_Rates_Board',
+                columns: [
+                  { header: 'Metal' },
+                  { header: 'Purity' },
+                  { header: 'Rate (₹/g)', align: 'right' },
+                  { header: '10g Rate (₹)', align: 'right' },
+                  { header: 'Effective From' },
+                ],
+                rows: rates.map((r) => [
+                  r.metal_name || r.metal_code || '-',
+                  r.purity_name || r.purity_code || '-',
+                  Number(r.rate || 0).toFixed(2),
+                  (Number(r.rate || 0) * 10).toFixed(2),
+                  r.effective_from || '-',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Daily Metal Benchmark Rates',
+                subtitle: `Active Board Rates: ${rates.length}`,
+                fileName: 'Metal_Rates_Board',
+                columns: [
+                  { header: 'Metal' },
+                  { header: 'Purity' },
+                  { header: 'Rate (₹/g)', align: 'right' },
+                  { header: '10g Rate (₹)', align: 'right' },
+                  { header: 'Effective From' },
+                ],
+                rows: rates.map((r) => [
+                  r.metal_name || r.metal_code || '-',
+                  r.purity_name || r.purity_code || '-',
+                  Number(r.rate || 0).toFixed(2),
+                  (Number(r.rate || 0) * 10).toFixed(2),
+                  r.effective_from || '-',
+                ]),
+              })
+            }
+            disabled={rates.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchRates()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

@@ -28,4 +28,12 @@ export const authApi = {
   async getSystemHealth(): Promise<SystemHealth> {
     return request<SystemHealth>('/api/system/health');
   },
+
+  async getSystemInfo(): Promise<{
+    shop: any;
+    settings: Record<string, string>;
+    migrations: Array<{ migration_name: string; applied_at: string }>;
+  }> {
+    return request('/api/system/info');
+  },
 };

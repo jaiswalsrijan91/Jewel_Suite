@@ -20,6 +20,15 @@ export interface PurchaseBillRecord {
 
   round_off: number;
   grand_total: number;
+  exchange_amount?: number;
+  gold_rate_cut_weight?: number;
+  gold_rate_cut_rate?: number;
+  gold_rate_cut_amount?: number;
+  silver_rate_cut_weight?: number;
+  silver_rate_cut_rate?: number;
+  silver_rate_cut_amount?: number;
+  rate_cut_adjustment?: number;
+  net_payable?: number;
 
   amount_paid: number;
   balance_amount: number;
@@ -87,6 +96,8 @@ export interface PurchaseBillPaymentRecord {
   purchase_bill_id: string;
   payment_mode: string;
   amount: number;
+  metal_weight?: number | null;
+  metal_rate?: number | null;
   reference_number: string | null;
   notes: string | null;
   created_at: string;
@@ -129,6 +140,15 @@ export class PurchaseRepository {
     gst_amount?: number;
     round_off?: number;
     grand_total?: number;
+    exchange_amount?: number;
+    gold_rate_cut_weight?: number;
+    gold_rate_cut_rate?: number;
+    gold_rate_cut_amount?: number;
+    silver_rate_cut_weight?: number;
+    silver_rate_cut_rate?: number;
+    silver_rate_cut_amount?: number;
+    rate_cut_adjustment?: number;
+    net_payable?: number;
     amount_paid?: number;
     balance_amount?: number;
     status?: 'DRAFT' | 'FINALIZED' | 'CANCELLED';
@@ -143,12 +163,20 @@ export class PurchaseRepository {
         id, purchase_number, supplier_id, purchase_date, supplier_invoice_number,
         subtotal, discount_amount, taxable_amount,
         gst_rate, gst_amount, round_off, grand_total,
+        exchange_amount,
+        gold_rate_cut_weight, gold_rate_cut_rate, gold_rate_cut_amount,
+        silver_rate_cut_weight, silver_rate_cut_rate, silver_rate_cut_amount,
+        rate_cut_adjustment, net_payable,
         amount_paid, balance_amount, status, notes,
         created_by, created_at, updated_at
       ) VALUES (
         ?, ?, ?, IFNULL(?, date('now')), ?,
         ?, ?, ?,
         ?, ?, ?, ?,
+        ?,
+        ?, ?, ?,
+        ?, ?, ?,
+        ?, ?,
         ?, ?, IFNULL(?, 'DRAFT'), ?,
         ?, datetime('now'), datetime('now')
       )
@@ -167,6 +195,15 @@ export class PurchaseRepository {
       data.gst_amount ?? 0.0,
       data.round_off ?? 0.0,
       data.grand_total ?? 0.0,
+      data.exchange_amount ?? 0.0,
+      data.gold_rate_cut_weight ?? 0.0,
+      data.gold_rate_cut_rate ?? 0.0,
+      data.gold_rate_cut_amount ?? 0.0,
+      data.silver_rate_cut_weight ?? 0.0,
+      data.silver_rate_cut_rate ?? 0.0,
+      data.silver_rate_cut_amount ?? 0.0,
+      data.rate_cut_adjustment ?? 0.0,
+      data.net_payable ?? 0.0,
       data.amount_paid ?? 0.0,
       data.balance_amount ?? 0.0,
       data.status ?? 'DRAFT',
@@ -251,6 +288,15 @@ export class PurchaseRepository {
       'gst_amount',
       'round_off',
       'grand_total',
+      'exchange_amount',
+      'gold_rate_cut_weight',
+      'gold_rate_cut_rate',
+      'gold_rate_cut_amount',
+      'silver_rate_cut_weight',
+      'silver_rate_cut_rate',
+      'silver_rate_cut_amount',
+      'rate_cut_adjustment',
+      'net_payable',
       'amount_paid',
       'balance_amount',
       'status',
@@ -489,6 +535,8 @@ export class PurchaseRepository {
     purchase_bill_id: string;
     payment_mode: string;
     amount: number;
+    metal_weight?: number | null;
+    metal_rate?: number | null;
     reference_number?: string | null;
     notes?: string | null;
   }): PurchaseBillPaymentRecord {
@@ -498,9 +546,11 @@ export class PurchaseRepository {
     const stmt = db.prepare(`
       INSERT INTO purchase_bill_payments (
         id, purchase_bill_id, payment_mode, amount,
+        metal_weight, metal_rate,
         reference_number, notes, created_at
       ) VALUES (
         ?, ?, ?, ?,
+        ?, ?,
         ?, ?, datetime('now')
       )
     `);
@@ -510,6 +560,8 @@ export class PurchaseRepository {
       paymentData.purchase_bill_id,
       paymentData.payment_mode,
       paymentData.amount,
+      paymentData.metal_weight ?? null,
+      paymentData.metal_rate ?? null,
       paymentData.reference_number ? paymentData.reference_number.trim() : null,
       paymentData.notes ? paymentData.notes.trim() : null
     );

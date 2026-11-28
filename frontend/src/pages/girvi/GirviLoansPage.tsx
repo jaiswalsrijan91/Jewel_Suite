@@ -30,6 +30,8 @@ import {
   parseDecimalInput,
 } from '../../utils/precision';
 import Decimal from 'decimal.js';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Girvi.css';
 
 const TENURE_PRESETS = [
@@ -381,24 +383,80 @@ export const GirviLoansPage: React.FC = () => {
             Pawn loans against customer gold/silver ornaments with LTV valuation, flexible tenure (7D/3D/15D/30D/180D/365D) & daily interest
           </div>
         </div>
-        <button
-          onClick={() => setIsModalOpen(true)}
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.5rem',
-            padding: '0.65rem 1.25rem',
-            background: 'linear-gradient(135deg, #d4af37, #aa820a)',
-            color: '#000',
-            fontWeight: 700,
-            border: 'none',
-            borderRadius: '6px',
-            cursor: 'pointer',
-          }}
-        >
-          <Plus size={18} />
-          New Girvi Loan
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Girvi Loans & Jewellery Pledges Register',
+                subtitle: `Total Loans Shown: ${loans.length}`,
+                fileName: 'Girvi_Loans_Register',
+                landscape: true,
+                columns: [
+                  { header: 'Loan #' },
+                  { header: 'Customer' },
+                  { header: 'Loan Date' },
+                  { header: 'Principal (₹)', align: 'right' },
+                  { header: 'Interest %', align: 'right' },
+                  { header: 'Balance (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: loans.map((l: any) => [
+                  l.loan_number || '-',
+                  l.customer_name || '-',
+                  l.loan_date || '-',
+                  Number(l.principal_amount || 0).toFixed(2),
+                  Number(l.interest_rate || 0).toFixed(2),
+                  Number(l.outstanding_principal ?? l.principal_amount ?? 0).toFixed(2),
+                  l.status || '-',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Girvi Loans & Jewellery Pledges Register',
+                subtitle: `Total Loans Shown: ${loans.length}`,
+                fileName: 'Girvi_Loans_Register',
+                columns: [
+                  { header: 'Loan #' },
+                  { header: 'Customer' },
+                  { header: 'Loan Date' },
+                  { header: 'Principal (₹)', align: 'right' },
+                  { header: 'Interest %', align: 'right' },
+                  { header: 'Balance (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: loans.map((l: any) => [
+                  l.loan_number || '-',
+                  l.customer_name || '-',
+                  l.loan_date || '-',
+                  Number(l.principal_amount || 0).toFixed(2),
+                  Number(l.interest_rate || 0).toFixed(2),
+                  Number(l.outstanding_principal ?? l.principal_amount ?? 0).toFixed(2),
+                  l.status || '-',
+                ]),
+              })
+            }
+            disabled={loans.length === 0}
+          />
+          <button
+            onClick={() => setIsModalOpen(true)}
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              padding: '0.65rem 1.25rem',
+              background: 'linear-gradient(135deg, #d4af37, #aa820a)',
+              color: '#000',
+              fontWeight: 700,
+              border: 'none',
+              borderRadius: '6px',
+              cursor: 'pointer',
+            }}
+          >
+            <Plus size={18} />
+            New Girvi Loan
+          </button>
+        </div>
       </div>
 
       {/* Metrics Banner */}

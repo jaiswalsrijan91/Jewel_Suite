@@ -1,0 +1,80 @@
+{
+  "appId": "com.jewelsuite.erp",
+  "productName": "Jewel Suite ERP",
+  "electronVersion": "34.2.0",
+  "copyright": "Copyright © 2026 Jewel Suite Team",
+  "compression": "store",
+  "npmRebuild": false,
+  "directories": {
+    "output": "../release"
+  },
+  "files": [
+    "dist/**/*",
+    "assets/**/*",
+    "!**/node_modules/*/{CHANGELOG.md,README.md,README,readme.md,readme}",
+    "!**/node_modules/*/{test,__tests__,tests,powered-test,example,examples}",
+    "!**/node_modules/*.d.ts",
+    "!**/node_modules/.bin",
+    "!**/*.{o,h,c,hpp,cpp}"
+  ],
+  "extraResources": [
+    {
+      "from": "../backend/package.json",
+      "to": "backend/package.json"
+    },
+    {
+      "from": "../backend/dist",
+      "to": "backend/dist",
+      "filter": ["**/*"]
+    },
+    {
+      "from": "../backend/node_modules",
+      "to": "backend/node_modules",
+      "filter": ["**/*", "!**/*.d.ts", "!**/*.md", "!**/test/**", "!**/tests/**"]
+    },
+    {
+      "from": "../packages/licensing/package.json",
+      "to": "backend/node_modules/@jewel-suite/licensing/package.json"
+    },
+    {
+      "from": "../packages/licensing/dist",
+      "to": "backend/node_modules/@jewel-suite/licensing/dist",
+      "filter": ["**/*"]
+    },
+    {
+      "from": "../packages/licensing/dist",
+      "to": "packages/licensing/dist",
+      "filter": ["**/*"]
+    },
+    {
+      "from": "../node-v22.exe",
+      "to": "bin/node.exe"
+    }
+  ],
+  "win": {
+    "signAndEditExecutable": false,
+    "artifactName": "JewelSuite-ERP-Setup-${version}.${ext}",
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "assets/icon.ico",
+    "executableName": "JewelSuite",
+    "requestedExecutionLevel": "asInvoker"
+  },
+  "nsis": {
+    "script": "build/installer.nsi",
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Jewel Suite ERP",
+    "deleteAppDataOnUninstall": false,
+    "perMachine": false,
+    "differentialPackage": false,
+    "installerLanguages": ["en_US"]
+  }
+}
+

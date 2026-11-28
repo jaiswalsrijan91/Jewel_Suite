@@ -44,7 +44,12 @@ export function resolveDatePreset(preset?: string): { fromDate?: string; toDate?
   if (!preset || preset === 'all') return {};
 
   const now = new Date();
-  const format = (d: Date) => d.toISOString().split('T')[0];
+  const format = (d: Date) => {
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  };
 
   switch (preset) {
     case 'today': {
@@ -57,6 +62,13 @@ export function resolveDatePreset(preset?: string): { fromDate?: string; toDate?
       const str = format(yest);
       return { fromDate: str, toDate: str };
     }
+    case 'this_week': {
+      const start = new Date(now);
+      const dayOfWeek = start.getDay();
+      const diff = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // Monday start
+      start.setDate(now.getDate() - diff);
+      return { fromDate: format(start), toDate: format(now) };
+    }
     case 'this_month': {
       const start = new Date(now.getFullYear(), now.getMonth(), 1);
       const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
@@ -67,6 +79,7 @@ export function resolveDatePreset(preset?: string): { fromDate?: string; toDate?
       const end = new Date(now.getFullYear(), now.getMonth(), 0);
       return { fromDate: format(start), toDate: format(end) };
     }
+    case 'this_year':
     case 'this_fy': {
       // Indian Financial Year: April 1 to March 31
       const currentYear = now.getFullYear();
@@ -454,6 +467,21 @@ export class ReportsService {
   // Dashboard Metrics
   getDashboardMetrics() {
     return reportsRepository.getDashboardMetrics();
+  }
+
+  // Real Jewellery Profit Analysis (Badla + Wastage + Labour — Tunch Independent)
+  getProfitAnalysisReport(filter: {
+    preset?: string;
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+  }) {
+    const dates = filter.preset ? resolveDatePreset(filter.preset) : {};
+    return reportsRepository.getProfitAnalysisReport({
+      fromDate: filter.fromDate || dates.fromDate,
+      toDate: filter.toDate || dates.toDate,
+      search: filter.search,
+    });
   }
 
   // CSV Generator for full dataset

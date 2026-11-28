@@ -456,6 +456,22 @@ export class ReportsController {
     }
   }
 
+  // Real Profit Analysis (Badla + Wastage + Labour)
+  async getProfitAnalysis(req: Request, res: Response): Promise<Response> {
+    try {
+      const { preset, fromDate, toDate, search } = req.query;
+      const data = reportsService.getProfitAnalysisReport({
+        preset: preset as string,
+        fromDate: fromDate as string,
+        toDate: toDate as string,
+        search: search as string,
+      });
+      return sendSuccess(res, data, 'Profit analysis retrieved');
+    } catch (err: any) {
+      return sendError(res, 'PROFIT_ANALYSIS_ERROR', err.message);
+    }
+  }
+
   // CSV Export
   async exportCsv(req: Request, res: Response): Promise<void> {
     try {

@@ -13,6 +13,8 @@ import {
   Phone,
   MapPin,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const KarigarsPage: React.FC = () => {
@@ -125,6 +127,51 @@ export const KarigarsPage: React.FC = () => {
           <p>Artisans, goldsmiths, diamond setters, and polishers for custom orders and repairs</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Karigars / Goldsmiths Directory',
+                subtitle: `Total Karigars Shown: ${karigars.length}`,
+                fileName: 'Karigars_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Name' },
+                  { header: 'Phone' },
+                  { header: 'Specialty' },
+                  { header: 'Status' },
+                ],
+                rows: karigars.map((k: any) => [
+                  k.karigar_code || '-',
+                  k.name || '-',
+                  k.phone || '-',
+                  k.specialty || '-',
+                  k.is_active ? 'Active' : 'Inactive',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Karigars / Goldsmiths Directory',
+                subtitle: `Total Karigars Shown: ${karigars.length}`,
+                fileName: 'Karigars_List',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Name' },
+                  { header: 'Phone' },
+                  { header: 'Specialty' },
+                  { header: 'Status' },
+                ],
+                rows: karigars.map((k: any) => [
+                  k.karigar_code || '-',
+                  k.name || '-',
+                  k.phone || '-',
+                  k.specialty || '-',
+                  k.is_active ? 'Active' : 'Inactive',
+                ]),
+              })
+            }
+            disabled={karigars.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchKarigars()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

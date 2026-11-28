@@ -4,6 +4,8 @@ import { workshopApi } from '../../services/workshop';
 import { karigarApi } from '../../services/masters';
 import { WorkshopJob, Karigar } from '../../types';
 import { BookOpen } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Workshop.css';
 
 export const IssueRegisterPage: React.FC = () => {
@@ -63,6 +65,60 @@ export const IssueRegisterPage: React.FC = () => {
             Audited daily register of jewellery items and bullion issued to goldsmith artisans
           </div>
         </div>
+        <ExportButtons
+          onExportPdf={() =>
+            exportToPdf({
+              title: 'Workshop Issue Register',
+              subtitle: `Total Issued Records: ${issues.length}`,
+              fileName: 'Workshop_Issue_Register',
+              landscape: true,
+              columns: [
+                { header: 'Job #' },
+                { header: 'Issue Date' },
+                { header: 'Karigar' },
+                { header: 'Type' },
+                { header: 'Issued Wt (g)', align: 'right' },
+                { header: 'Returned Wt (g)', align: 'right' },
+                { header: 'Status' },
+              ],
+              rows: issues.map((j) => [
+                j.job_number,
+                j.issue_date || '-',
+                j.karigar_name || '-',
+                j.job_type || '-',
+                Number(j.estimated_weight || 0).toFixed(3),
+                Number(j.returned_weight || 0).toFixed(3),
+                j.status,
+              ]),
+            })
+          }
+          onExportExcel={() =>
+            exportToExcelCsv({
+              title: 'Workshop Issue Register',
+              subtitle: `Total Issued Records: ${issues.length}`,
+              fileName: 'Workshop_Issue_Register',
+              columns: [
+                { header: 'Job #' },
+                { header: 'Issue Date' },
+                { header: 'Karigar' },
+                { header: 'Type' },
+                { header: 'Issued Wt (g)', align: 'right' },
+                { header: 'Returned Wt (g)', align: 'right' },
+                { header: 'Status' },
+              ],
+              rows: issues.map((j) => [
+                j.job_number,
+                j.issue_date || '-',
+                j.karigar_name || '-',
+                j.job_type || '-',
+                Number(j.estimated_weight || 0).toFixed(3),
+                Number(j.returned_weight || 0).toFixed(3),
+                j.status,
+              ]),
+            })
+          }
+          disabled={issues.length === 0}
+        />
       </div>
 
       {/* Filter Toolbar */}

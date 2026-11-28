@@ -1875,6 +1875,76 @@ export class ReportsRepository {
     activeLoansAmount: number;
     monthlyGstCollected: number;
     cashInDrawer: number;
+    metalTracker: Array<{
+      metalId: string;
+      metalCode: string;
+      metalName: string;
+      currentRate: number;
+      stockGrossWeight: number;
+      stockNetWeight: number;
+      stockFineWeight: number;
+      stockItemsCount: number;
+      stockValue: number;
+      girviFineWeight: number;
+      girviNetWeight: number;
+      karigarFineWeight: number;
+      periods: {
+        today: {
+          purchase: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          directInward: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          exchangeIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          totalBuy: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          retailSale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalOut: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          sale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          netFlowFine: number;
+          netFlowNet: number;
+          inwardLiveValue: number;
+          retailSaleValue: number;
+          metalToMetalInValue: number;
+          metalToMetalOutValue: number;
+          metalToMetalNetFine: number;
+          metalToMetalNetValue: number;
+        };
+        thisMonth: {
+          purchase: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          directInward: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          exchangeIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          totalBuy: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          retailSale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalOut: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          sale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          netFlowFine: number;
+          netFlowNet: number;
+          inwardLiveValue: number;
+          retailSaleValue: number;
+          metalToMetalInValue: number;
+          metalToMetalOutValue: number;
+          metalToMetalNetFine: number;
+          metalToMetalNetValue: number;
+        };
+        allTime: {
+          purchase: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          directInward: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          exchangeIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalIn: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          totalBuy: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          retailSale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          metalToMetalOut: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          sale: { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number };
+          netFlowFine: number;
+          netFlowNet: number;
+          inwardLiveValue: number;
+          retailSaleValue: number;
+          metalToMetalInValue: number;
+          metalToMetalOutValue: number;
+          metalToMetalNetFine: number;
+          metalToMetalNetValue: number;
+        };
+      };
+    }>;
   } {
     const db = getDb();
 
@@ -2016,7 +2086,7 @@ export class ReportsRepository {
             ELSE 0 
           END) AS total_in,
           SUM(CASE 
-            WHEN entry_type IN ('PURCHASE_PAYMENT', 'KARIGAR_PAYMENT') THEN amount 
+            WHEN entry_type IN ('PURCHASE_PAYMENT', 'KARIGAR_PAYMENT', 'REFUND') THEN amount 
             WHEN party_type IN ('SUPPLIER', 'KARIGAR') AND debit_credit = 'DEBIT' THEN amount 
             ELSE 0 
           END) AS total_out
@@ -2034,6 +2104,479 @@ export class ReportsRepository {
       .get() as any;
     const directCashSum = Number(directCashRow?.cash_sum || 0);
     const cashInDrawer = Math.max(ledgerCashBalance, directCashSum);
+
+    // 9. Metal Tracker (Gold / Silver Purchase, Direct Inward, Old Exchange, Metal-to-Metal, Retail/Wholesale Sale & Separate Valuations)
+    const activeMetals = db
+      .prepare(
+        `SELECT id, code, name
+         FROM metals
+         WHERE is_active = 1
+         ORDER BY CASE
+           WHEN UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' THEN 1
+           WHEN UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' THEN 2
+           ELSE 3
+         END, name ASC`
+      )
+      .all() as Array<{ id: string; code: string; name: string }>;
+
+    const queryMetalPeriodStats = (
+      source: 'retailSales' | 'wholesaleSales' | 'purchases' | 'exchanges' | 'directInward',
+      period: 'today' | 'thisMonth' | 'allTime'
+    ) => {
+      let sql = '';
+      if (source === 'retailSales' || source === 'wholesaleSales') {
+        const dateFilter =
+          period === 'today'
+            ? "AND si.invoice_date = date('now', 'localtime')"
+            : period === 'thisMonth'
+              ? "AND strftime('%Y-%m', si.invoice_date) = strftime('%Y-%m', 'now', 'localtime')"
+              : '';
+        const modeFilter =
+          source === 'wholesaleSales'
+            ? "AND (COALESCE(sii.rate_per_gram, 0) <= 0 OR UPPER(COALESCE(c.customer_type, '')) = 'WHOLESALE')"
+            : "AND (COALESCE(sii.rate_per_gram, 0) > 0 AND UPPER(COALESCE(c.customer_type, 'RETAIL')) != 'WHOLESALE')";
+        sql = `
+          SELECT
+            sii.metal_id as metalId,
+            COUNT(sii.id) as cnt,
+            COALESCE(SUM(sii.gross_weight), 0) as grossWeight,
+            COALESCE(SUM(sii.net_weight), 0) as netWeight,
+            COALESCE(SUM(sii.fine_weight), 0) as fineWeight,
+            COALESCE(SUM(sii.item_amount), 0) as val
+          FROM sales_invoice_items sii
+          JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+          LEFT JOIN customers c ON c.id = si.customer_id
+          WHERE si.status = 'FINALIZED' ${modeFilter} ${dateFilter}
+          GROUP BY sii.metal_id
+        `;
+      } else if (source === 'purchases') {
+        const dateFilter =
+          period === 'today'
+            ? "AND pb.purchase_date = date('now', 'localtime')"
+            : period === 'thisMonth'
+              ? "AND strftime('%Y-%m', pb.purchase_date) = strftime('%Y-%m', 'now', 'localtime')"
+              : '';
+        sql = `
+          SELECT
+            pbi.metal_id as metalId,
+            COUNT(pbi.id) as cnt,
+            COALESCE(SUM(pbi.gross_weight), 0) as grossWeight,
+            COALESCE(SUM(pbi.net_weight), 0) as netWeight,
+            COALESCE(SUM(pbi.fine_weight), 0) as fineWeight,
+            COALESCE(SUM(pbi.item_amount), 0) as val
+          FROM purchase_bill_items pbi
+          JOIN purchase_bills pb ON pb.id = pbi.purchase_bill_id
+          WHERE pb.status = 'FINALIZED' ${dateFilter}
+          GROUP BY pbi.metal_id
+        `;
+      } else if (source === 'directInward') {
+        const dateFilter =
+          period === 'today'
+            ? "AND date(sm.created_at, 'localtime') = date('now', 'localtime')"
+            : period === 'thisMonth'
+              ? "AND strftime('%Y-%m', sm.created_at, 'localtime') = strftime('%Y-%m', 'now', 'localtime')"
+              : '';
+        sql = `
+          SELECT
+            s.metal_id as metalId,
+            COUNT(sm.id) as cnt,
+            COALESCE(SUM(sm.gross_weight), 0) as grossWeight,
+            COALESCE(SUM(sm.net_weight), 0) as netWeight,
+            COALESCE(SUM(sm.fine_weight), 0) as fineWeight,
+            COALESCE(SUM(COALESCE(s.metal_value, 0)), 0) as val
+          FROM stock_movements sm
+          JOIN stock_items s ON s.id = sm.stock_item_id
+          WHERE sm.movement_type = 'OPENING_STOCK'
+            ${dateFilter}
+          GROUP BY s.metal_id
+        `;
+      } else {
+        const dateFilter =
+          period === 'today'
+            ? "AND et.exchange_date = date('now', 'localtime')"
+            : period === 'thisMonth'
+              ? "AND strftime('%Y-%m', et.exchange_date) = strftime('%Y-%m', 'now', 'localtime')"
+              : '';
+        sql = `
+          SELECT
+            ei.metal_id as metalId,
+            COUNT(ei.id) as cnt,
+            COALESCE(SUM(ei.gross_weight), 0) as grossWeight,
+            COALESCE(SUM(ei.net_weight), 0) as netWeight,
+            COALESCE(SUM(ei.fine_weight), 0) as fineWeight,
+            COALESCE(SUM(ei.exchange_value), 0) as val
+          FROM exchange_items ei
+          JOIN exchange_transactions et ON et.id = ei.exchange_transaction_id
+          WHERE et.status = 'FINALIZED' ${dateFilter}
+          GROUP BY ei.metal_id
+        `;
+      }
+
+      const rows = db.prepare(sql).all() as any[];
+      const map = new Map<
+        string,
+        { grossWeight: number; netWeight: number; fineWeight: number; value: number; count: number }
+      >();
+      for (const r of rows) {
+        map.set(r.metalId, {
+          grossWeight: roundWeight(Number(r.grossWeight || 0)),
+          netWeight: roundWeight(Number(r.netWeight || 0)),
+          fineWeight: roundFineWeight(Number(r.fineWeight || 0)),
+          value: roundCurrency(Number(r.val || 0)),
+          count: Number(r.cnt || 0),
+        });
+      }
+      return map;
+    };
+
+    const emptyStats = () => ({ grossWeight: 0, netWeight: 0, fineWeight: 0, value: 0, count: 0 });
+
+    const retailTodayMap = queryMetalPeriodStats('retailSales', 'today');
+    const retailMonthMap = queryMetalPeriodStats('retailSales', 'thisMonth');
+    const retailAllMap = queryMetalPeriodStats('retailSales', 'allTime');
+
+    const wholesaleTodayMap = queryMetalPeriodStats('wholesaleSales', 'today');
+    const wholesaleMonthMap = queryMetalPeriodStats('wholesaleSales', 'thisMonth');
+    const wholesaleAllMap = queryMetalPeriodStats('wholesaleSales', 'allTime');
+
+    const purchaseTodayMap = queryMetalPeriodStats('purchases', 'today');
+    const purchaseMonthMap = queryMetalPeriodStats('purchases', 'thisMonth');
+    const purchaseAllMap = queryMetalPeriodStats('purchases', 'allTime');
+
+    const directInwardTodayMap = queryMetalPeriodStats('directInward', 'today');
+    const directInwardMonthMap = queryMetalPeriodStats('directInward', 'thisMonth');
+    const directInwardAllMap = queryMetalPeriodStats('directInward', 'allTime');
+
+    const exchangeTodayMap = queryMetalPeriodStats('exchanges', 'today');
+    const exchangeMonthMap = queryMetalPeriodStats('exchanges', 'thisMonth');
+    const exchangeAllMap = queryMetalPeriodStats('exchanges', 'allTime');
+
+    // Direct Metal-to-Metal payments RECEIVED from customers on finalized sales invoices (GOLD / SILVER)
+    const querySalesMetalTender = (period: 'today' | 'thisMonth' | 'allTime') => {
+      const dateFilter =
+        period === 'today'
+          ? "AND si.invoice_date = date('now', 'localtime')"
+          : period === 'thisMonth'
+            ? "AND strftime('%Y-%m', si.invoice_date) = strftime('%Y-%m', 'now', 'localtime')"
+            : '';
+      const rows = db
+        .prepare(
+          `SELECT
+            UPPER(sip.payment_mode) as modeCode,
+            COUNT(sip.id) as cnt,
+            COALESCE(SUM(sip.metal_weight), 0) as weight,
+            COALESCE(SUM(sip.amount), 0) as val
+           FROM sales_invoice_payments sip
+           JOIN sales_invoices si ON si.id = sip.sales_invoice_id
+           WHERE si.status = 'FINALIZED'
+             AND UPPER(sip.payment_mode) IN ('GOLD', 'SILVER')
+             AND COALESCE(sip.metal_weight, 0) > 0
+             ${dateFilter}
+           GROUP BY UPPER(sip.payment_mode)`
+        )
+        .all() as Array<{ modeCode: string; cnt: number; weight: number; val: number }>;
+      const map = new Map<string, { weight: number; value: number; count: number }>();
+      for (const r of rows) {
+        map.set(r.modeCode, {
+          weight: roundFineWeight(Number(r.weight || 0)),
+          value: roundCurrency(Number(r.val || 0)),
+          count: Number(r.cnt || 0),
+        });
+      }
+      return map;
+    };
+
+    // Direct Metal-to-Metal payments GIVEN to suppliers on finalized purchase bills (GOLD / SILVER)
+    const purchasePayCols = db.prepare('PRAGMA table_info(purchase_bill_payments)').all() as Array<{ name: string }>;
+    const hasPurchaseMetalWeightCol = purchasePayCols.some((c) => c.name === 'metal_weight');
+
+    const queryPurchaseMetalTender = (period: 'today' | 'thisMonth' | 'allTime') => {
+      const map = new Map<string, { weight: number; value: number; count: number }>();
+      if (!hasPurchaseMetalWeightCol) return map;
+      const dateFilter =
+        period === 'today'
+          ? "AND pb.purchase_date = date('now', 'localtime')"
+          : period === 'thisMonth'
+            ? "AND strftime('%Y-%m', pb.purchase_date) = strftime('%Y-%m', 'now', 'localtime')"
+            : '';
+      const rows = db
+        .prepare(
+          `SELECT
+            UPPER(pbp.payment_mode) as modeCode,
+            COUNT(pbp.id) as cnt,
+            COALESCE(SUM(pbp.metal_weight), 0) as weight,
+            COALESCE(SUM(pbp.amount), 0) as val
+           FROM purchase_bill_payments pbp
+           JOIN purchase_bills pb ON pb.id = pbp.purchase_bill_id
+           WHERE pb.status = 'FINALIZED'
+             AND UPPER(pbp.payment_mode) IN ('GOLD', 'SILVER')
+             AND COALESCE(pbp.metal_weight, 0) > 0
+             ${dateFilter}
+           GROUP BY UPPER(pbp.payment_mode)`
+        )
+        .all() as Array<{ modeCode: string; cnt: number; weight: number; val: number }>;
+      for (const r of rows) {
+        map.set(r.modeCode, {
+          weight: roundFineWeight(Number(r.weight || 0)),
+          value: roundCurrency(Number(r.val || 0)),
+          count: Number(r.cnt || 0),
+        });
+      }
+      return map;
+    };
+
+    const tenderInTodayMap = querySalesMetalTender('today');
+    const tenderInMonthMap = querySalesMetalTender('thisMonth');
+    const tenderInAllMap = querySalesMetalTender('allTime');
+
+    const tenderOutTodayMap = queryPurchaseMetalTender('today');
+    const tenderOutMonthMap = queryPurchaseMetalTender('thisMonth');
+    const tenderOutAllMap = queryPurchaseMetalTender('allTime');
+
+    // Live stock holdings per metal
+    const stockByMetalRows = db
+      .prepare(
+        `SELECT
+          s.metal_id as metalId,
+          COUNT(s.id) as cnt,
+          COALESCE(SUM(s.gross_weight), 0) as grossWeight,
+          COALESCE(SUM(s.net_weight), 0) as netWeight,
+          COALESCE(SUM(s.fine_weight), 0) as fineWeight,
+          COALESCE(SUM(COALESCE(s.current_value, s.metal_value, 0)), 0) as storedValue
+         FROM stock_items s
+         WHERE s.status = 'IN_STOCK'
+         GROUP BY s.metal_id`
+      )
+      .all() as any[];
+    const stockByMetalMap = new Map<string, any>(stockByMetalRows.map((r) => [r.metalId, r]));
+
+    // Karigar metal holdings per metal
+    const karigarByMetalRows = db
+      .prepare(
+        `SELECT
+          s.metal_id as metalId,
+          COALESCE(SUM(s.fine_weight), 0) as fineWeight
+         FROM stock_items s
+         WHERE s.status = 'WITH_KARIGAR'
+         GROUP BY s.metal_id`
+      )
+      .all() as any[];
+    const karigarByMetalMap = new Map<string, number>(
+      karigarByMetalRows.map((r) => [r.metalId, roundFineWeight(Number(r.fineWeight || 0))])
+    );
+
+    // Active Girvi pledged metal holdings per metal
+    const girviByMetalRows = db
+      .prepare(
+        `SELECT
+          gli.metal_id as metalId,
+          COALESCE(SUM(gli.net_weight), 0) as netWeight,
+          COALESCE(SUM(gli.fine_weight), 0) as fineWeight
+         FROM girvi_loan_items gli
+         JOIN girvi_loans gl ON gl.id = gli.loan_id
+         WHERE gli.status = 'PLEDGED'
+           AND gl.status IN ('ACTIVE', 'PARTIALLY_PAID', 'OVERDUE')
+           AND gli.metal_id IS NOT NULL
+         GROUP BY gli.metal_id`
+      )
+      .all() as any[];
+    const girviByMetalMap = new Map<string, { netWeight: number; fineWeight: number }>(
+      girviByMetalRows.map((r) => [
+        r.metalId,
+        {
+          netWeight: roundWeight(Number(r.netWeight || 0)),
+          fineWeight: roundFineWeight(Number(r.fineWeight || 0)),
+        },
+      ])
+    );
+
+    // Latest benchmark pure rate (24K / 999 / highest tunch) per metal
+    const benchmarkRateStmt = db.prepare(
+      `SELECT mr.rate
+       FROM metal_rates mr
+       JOIN metal_purities mp ON mp.id = mr.purity_id
+       WHERE mr.metal_id = ?
+       ORDER BY CASE
+         WHEN UPPER(mp.code) IN ('24K', '999', 'FINE') OR mp.tunch_percent >= 99 THEN 0
+         ELSE 1
+       END, mr.effective_from DESC, mr.created_at DESC
+       LIMIT 1`
+    );
+
+    const buildPeriodBreakdown = (
+      metalId: string,
+      metalCodeUpper: string,
+      currentRate: number,
+      pMap: Map<string, any>,
+      diMap: Map<string, any>,
+      eMap: Map<string, any>,
+      rsMap: Map<string, any>,
+      wsMap: Map<string, any>,
+      tInMap: Map<string, { weight: number; value: number; count: number }>,
+      tOutMap: Map<string, { weight: number; value: number; count: number }>
+    ) => {
+      const purchase = pMap.get(metalId) || emptyStats();
+      const directInward = diMap.get(metalId) || emptyStats();
+      const exchangeIn = eMap.get(metalId) || emptyStats();
+
+      const tIn = tInMap.get(metalCodeUpper);
+      const metalToMetalIn = {
+        grossWeight: roundWeight(tIn?.weight || 0),
+        netWeight: roundWeight(tIn?.weight || 0),
+        fineWeight: roundFineWeight(tIn?.weight || 0),
+        value:
+          currentRate > 0
+            ? roundCurrency(toDecimal(tIn?.weight || 0).times(toDecimal(currentRate)))
+            : roundCurrency(tIn?.value || 0),
+        count: tIn?.count || 0,
+      };
+
+      const totalBuy = {
+        grossWeight: roundWeight(
+          purchase.grossWeight + directInward.grossWeight + exchangeIn.grossWeight + metalToMetalIn.grossWeight
+        ),
+        netWeight: roundWeight(
+          purchase.netWeight + directInward.netWeight + exchangeIn.netWeight + metalToMetalIn.netWeight
+        ),
+        fineWeight: roundFineWeight(
+          purchase.fineWeight + directInward.fineWeight + exchangeIn.fineWeight + metalToMetalIn.fineWeight
+        ),
+        value: roundCurrency(purchase.value + directInward.value + exchangeIn.value + metalToMetalIn.value),
+        count: purchase.count + directInward.count + exchangeIn.count + metalToMetalIn.count,
+      };
+
+      const retailSale = rsMap.get(metalId) || emptyStats();
+      const wholesaleSale = wsMap.get(metalId) || emptyStats();
+      const tOut = tOutMap.get(metalCodeUpper);
+
+      const m2mOutFine = roundFineWeight(wholesaleSale.fineWeight + (tOut?.weight || 0));
+      const m2mOutNet = roundWeight(wholesaleSale.netWeight + (tOut?.weight || 0));
+      const m2mOutGross = roundWeight(wholesaleSale.grossWeight + (tOut?.weight || 0));
+      const metalToMetalOutValue =
+        currentRate > 0
+          ? roundCurrency(toDecimal(m2mOutFine).times(toDecimal(currentRate)))
+          : roundCurrency(wholesaleSale.value + (tOut?.value || 0));
+
+      const metalToMetalOut = {
+        grossWeight: m2mOutGross,
+        netWeight: m2mOutNet,
+        fineWeight: m2mOutFine,
+        value: metalToMetalOutValue,
+        count: wholesaleSale.count + (tOut?.count || 0),
+      };
+
+      const sale = {
+        grossWeight: roundWeight(retailSale.grossWeight + metalToMetalOut.grossWeight),
+        netWeight: roundWeight(retailSale.netWeight + metalToMetalOut.netWeight),
+        fineWeight: roundFineWeight(retailSale.fineWeight + metalToMetalOut.fineWeight),
+        value: roundCurrency(retailSale.value + wholesaleSale.value),
+        count: retailSale.count + metalToMetalOut.count,
+      };
+
+      const metalToMetalInValue =
+        currentRate > 0
+          ? roundCurrency(toDecimal(metalToMetalIn.fineWeight).times(toDecimal(currentRate)))
+          : metalToMetalIn.value;
+      const metalToMetalNetFine = roundFineWeight(metalToMetalIn.fineWeight - metalToMetalOut.fineWeight);
+      const metalToMetalNetValue =
+        currentRate > 0
+          ? roundCurrency(toDecimal(metalToMetalNetFine).times(toDecimal(currentRate)))
+          : roundCurrency(metalToMetalInValue - metalToMetalOutValue);
+      const inwardLiveValue =
+        currentRate > 0
+          ? roundCurrency(toDecimal(totalBuy.fineWeight).times(toDecimal(currentRate)))
+          : totalBuy.value;
+
+      return {
+        purchase,
+        directInward,
+        exchangeIn,
+        metalToMetalIn,
+        totalBuy,
+        retailSale,
+        metalToMetalOut,
+        sale,
+        netFlowFine: roundFineWeight(totalBuy.fineWeight - sale.fineWeight),
+        netFlowNet: roundWeight(totalBuy.netWeight - sale.netWeight),
+        inwardLiveValue,
+        retailSaleValue: retailSale.value,
+        metalToMetalInValue,
+        metalToMetalOutValue,
+        metalToMetalNetFine,
+        metalToMetalNetValue,
+      };
+    };
+
+    const metalTracker = activeMetals.map((m) => {
+      const codeUpper = (m.code || '').toUpperCase();
+      const rateRow = benchmarkRateStmt.get(m.id) as { rate?: number } | undefined;
+      const currentRate = Number(rateRow?.rate || 0);
+      const stockRow = stockByMetalMap.get(m.id);
+      const stockFineWeight = roundFineWeight(Number(stockRow?.fineWeight || 0));
+      const stockNetWeight = roundWeight(Number(stockRow?.netWeight || 0));
+      const stockGrossWeight = roundWeight(Number(stockRow?.grossWeight || 0));
+      const stockItemsCount = Number(stockRow?.cnt || 0);
+      const stockValue =
+        currentRate > 0
+          ? roundCurrency(toDecimal(stockFineWeight).times(toDecimal(currentRate)))
+          : roundCurrency(Number(stockRow?.storedValue || 0));
+
+      const girvi = girviByMetalMap.get(m.id) || { netWeight: 0, fineWeight: 0 };
+      const karigarFineWeight = karigarByMetalMap.get(m.id) || 0;
+
+      return {
+        metalId: m.id,
+        metalCode: m.code,
+        metalName: m.name,
+        currentRate,
+        stockGrossWeight,
+        stockNetWeight,
+        stockFineWeight,
+        stockItemsCount,
+        stockValue,
+        girviFineWeight: girvi.fineWeight,
+        girviNetWeight: girvi.netWeight,
+        karigarFineWeight,
+        periods: {
+          today: buildPeriodBreakdown(
+            m.id,
+            codeUpper,
+            currentRate,
+            purchaseTodayMap,
+            directInwardTodayMap,
+            exchangeTodayMap,
+            retailTodayMap,
+            wholesaleTodayMap,
+            tenderInTodayMap,
+            tenderOutTodayMap
+          ),
+          thisMonth: buildPeriodBreakdown(
+            m.id,
+            codeUpper,
+            currentRate,
+            purchaseMonthMap,
+            directInwardMonthMap,
+            exchangeMonthMap,
+            retailMonthMap,
+            wholesaleMonthMap,
+            tenderInMonthMap,
+            tenderOutMonthMap
+          ),
+          allTime: buildPeriodBreakdown(
+            m.id,
+            codeUpper,
+            currentRate,
+            purchaseAllMap,
+            directInwardAllMap,
+            exchangeAllMap,
+            retailAllMap,
+            wholesaleAllMap,
+            tenderInAllMap,
+            tenderOutAllMap
+          ),
+        },
+      };
+    });
 
     return {
       todaySales: Number(todayRow?.today_sales || 0),
@@ -2058,6 +2601,307 @@ export class ReportsRepository {
       activeLoansAmount: Number(girviRow?.outstanding || 0),
       monthlyGstCollected: Number(monthRow?.monthly_gst || 0),
       cashInDrawer,
+      metalTracker,
+    };
+  }
+
+  // =========================================================================
+  // 11. REAL JEWELLERY PROFIT ANALYSIS (BADLA + WASTAGE + LABOUR ONLY — TUNCH INDEPENDENT)
+  // =========================================================================
+
+  getProfitAnalysisReport(filter: {
+    fromDate?: string;
+    toDate?: string;
+    search?: string;
+  }) {
+    const db = getDb();
+    const conditions: string[] = ["si.status = 'FINALIZED'"];
+    const params: any[] = [];
+
+    if (filter.fromDate) {
+      conditions.push('si.invoice_date >= ?');
+      params.push(filter.fromDate);
+    }
+    if (filter.toDate) {
+      conditions.push('si.invoice_date <= ?');
+      params.push(filter.toDate);
+    }
+    if (filter.search && filter.search.trim()) {
+      conditions.push('(si.invoice_number LIKE ? OR c.name LIKE ? OR c.phone LIKE ?)');
+      const term = `%${filter.search.trim()}%`;
+      params.push(term, term, term);
+    }
+
+    const whereClause = `WHERE ${conditions.join(' AND ')}`;
+
+    // Latest benchmark pure rate (24K / 999) per metal — used to value Wholesale Fine-to-Fine wastage/badla grams
+    const activeMetals = db
+      .prepare(
+        `SELECT id, code, name FROM metals WHERE is_active = 1
+         ORDER BY CASE
+           WHEN UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' THEN 1
+           WHEN UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' THEN 2
+           ELSE 3
+         END, name ASC`
+      )
+      .all() as Array<{ id: string; code: string; name: string }>;
+
+    const benchmarkRateStmt = db.prepare(
+      `SELECT mr.rate
+       FROM metal_rates mr
+       JOIN metal_purities mp ON mp.id = mr.purity_id
+       WHERE mr.metal_id = ?
+       ORDER BY CASE
+         WHEN UPPER(mp.code) IN ('24K', '999', 'FINE') OR mp.tunch_percent >= 99 THEN 0
+         ELSE 1
+       END, mr.effective_from DESC, mr.created_at DESC
+       LIMIT 1`
+    );
+
+    const metalRatesMap = new Map<string, { code: string; name: string; rate: number }>();
+    for (const m of activeMetals) {
+      const rRow = benchmarkRateStmt.get(m.id) as { rate?: number } | undefined;
+      metalRatesMap.set(m.id, {
+        code: (m.code || '').toUpperCase(),
+        name: m.name,
+        rate: Number(rRow?.rate || 0),
+      });
+    }
+
+    // Fetch finalized invoices matching filters
+    const invoicesRows = db
+      .prepare(
+        `SELECT
+          si.id,
+          si.invoice_number as invoiceNumber,
+          si.invoice_date as invoiceDate,
+          si.customer_id as customerId,
+          c.name as customerName,
+          c.customer_type as customerType,
+          si.grand_total as grandTotal,
+          si.net_payable as netPayable,
+          si.discount_amount as discountAmount,
+          si.balance_amount as balanceAmount
+         FROM sales_invoices si
+         JOIN customers c ON c.id = si.customer_id
+         ${whereClause}
+         ORDER BY si.invoice_date DESC, si.created_at DESC`
+      )
+      .all(...params) as Array<{
+        id: string;
+        invoiceNumber: string;
+        invoiceDate: string;
+        customerId: string;
+        customerName: string;
+        customerType: string;
+        grandTotal: number;
+        netPayable: number;
+        discountAmount: number;
+        balanceAmount: number;
+      }>;
+
+    // Fetch all line items for these invoices
+    const itemsRows = db
+      .prepare(
+        `SELECT
+          sii.sales_invoice_id as invoiceId,
+          sii.metal_id as metalId,
+          m.code as metalCode,
+          m.name as metalName,
+          sii.item_name as itemName,
+          sii.net_weight as netWeight,
+          sii.tunch_percent as tunchPercent,
+          sii.fine_weight as fineWeight,
+          COALESCE(sii.wastage_percent, 0) as wastageBadlaPercent,
+          COALESCE(sii.wastage_weight, 0) as wastageBadlaWeight,
+          COALESCE(sii.wastage_amount, 0) as wastageBadlaAmount,
+          COALESCE(sii.making_charge, 0) as makingCharge,
+          COALESCE(sii.rate_per_gram, 0) as ratePerGram
+         FROM sales_invoice_items sii
+         JOIN sales_invoices si ON si.id = sii.sales_invoice_id
+         JOIN customers c ON c.id = si.customer_id
+         JOIN metals m ON m.id = sii.metal_id
+         ${whereClause}
+         ORDER BY sii.created_at ASC`
+      )
+      .all(...params) as Array<{
+        invoiceId: string;
+        metalId: string;
+        metalCode: string;
+        metalName: string;
+        itemName: string;
+        netWeight: number;
+        tunchPercent: number;
+        fineWeight: number;
+        wastageBadlaPercent: number;
+        wastageBadlaWeight: number;
+        wastageBadlaAmount: number;
+        makingCharge: number;
+        ratePerGram: number;
+      }>;
+
+    const itemsByInvoice = new Map<string, typeof itemsRows>();
+    for (const it of itemsRows) {
+      const list = itemsByInvoice.get(it.invoiceId) || [];
+      list.push(it);
+      itemsByInvoice.set(it.invoiceId, list);
+    }
+
+    // Aggregate per-metal & overall profit (STRICTLY from Badla + Wastage + Labour/Making — Tunch has zero effect!)
+    const metalAgg = new Map<
+      string,
+      {
+        metalId: string;
+        metalCode: string;
+        metalName: string;
+        currentRate: number;
+        wastageBadlaWeight: number;
+        wastageBadlaProfit: number;
+        labourProfit: number;
+        totalProfit: number;
+        itemsCount: number;
+      }
+    >();
+
+    for (const m of activeMetals) {
+      const info = metalRatesMap.get(m.id)!;
+      metalAgg.set(m.id, {
+        metalId: m.id,
+        metalCode: info.code,
+        metalName: info.name,
+        currentRate: info.rate,
+        wastageBadlaWeight: 0,
+        wastageBadlaProfit: 0,
+        labourProfit: 0,
+        totalProfit: 0,
+        itemsCount: 0,
+      });
+    }
+
+    let totalNetSales = 0;
+    let totalWastageBadlaWeight = 0;
+    let totalGoldProfitWeight = 0;
+    let totalSilverProfitWeight = 0;
+    let totalWastageBadlaProfit = 0;
+    let totalLabourProfit = 0;
+    let totalDiscount = 0;
+
+    const invoiceBreakdown = invoicesRows.map((inv) => {
+      const invItems = itemsByInvoice.get(inv.id) || [];
+      let invNetWt = 0;
+      let invFineWt = 0;
+      let invWastageWt = 0;
+      let invGoldProfitWt = 0;
+      let invSilverProfitWt = 0;
+      let invWastageProfit = 0;
+      let invLabourProfit = 0;
+      let invPercentSum = 0;
+      let isWholesale = inv.customerType === 'WHOLESALE';
+
+      for (const it of invItems) {
+        const metaInfo = metalRatesMap.get(it.metalId);
+        const liveRate = metaInfo?.rate || 0;
+        const codeUpper = (it.metalCode || metaInfo?.code || '').toUpperCase();
+        const isGold = codeUpper === 'GOLD' || (it.metalName || '').toUpperCase().includes('GOLD');
+        const isSilver = codeUpper === 'SILVER' || (it.metalName || '').toUpperCase().includes('SILVER');
+
+        const wWt = roundFineWeight(Number(it.wastageBadlaWeight || 0));
+        // If retail (rate > 0 & wastage_amount recorded), use exact billed wastage/badla ₹.
+        // If wholesale fine-to-fine (rate = 0), value the earned wastage/badla grams at live benchmark rate!
+        const wAmt =
+          Number(it.wastageBadlaAmount || 0) !== 0
+            ? roundCurrency(Number(it.wastageBadlaAmount || 0))
+            : wWt !== 0 && liveRate > 0
+              ? roundCurrency(toDecimal(wWt).times(toDecimal(liveRate)))
+              : 0;
+        const labour = roundCurrency(Number(it.makingCharge || 0));
+
+        if (Number(it.ratePerGram || 0) <= 0) {
+          isWholesale = true;
+        }
+
+        invNetWt = toDecimal(invNetWt).plus(Number(it.netWeight || 0)).toNumber();
+        invFineWt = toDecimal(invFineWt).plus(Number(it.fineWeight || 0)).toNumber();
+        invWastageWt = toDecimal(invWastageWt).plus(wWt).toNumber();
+        invWastageProfit = toDecimal(invWastageProfit).plus(wAmt).toNumber();
+        invLabourProfit = toDecimal(invLabourProfit).plus(labour).toNumber();
+        invPercentSum = toDecimal(invPercentSum).plus(Number(it.wastageBadlaPercent || 0)).toNumber();
+
+        if (isGold) invGoldProfitWt = toDecimal(invGoldProfitWt).plus(wWt).toNumber();
+        if (isSilver) invSilverProfitWt = toDecimal(invSilverProfitWt).plus(wWt).toNumber();
+
+        const mBucket = metalAgg.get(it.metalId);
+        if (mBucket) {
+          mBucket.wastageBadlaWeight = roundFineWeight(toDecimal(mBucket.wastageBadlaWeight).plus(wWt));
+          mBucket.wastageBadlaProfit = roundCurrency(toDecimal(mBucket.wastageBadlaProfit).plus(wAmt));
+          mBucket.labourProfit = roundCurrency(toDecimal(mBucket.labourProfit).plus(labour));
+          mBucket.totalProfit = roundCurrency(toDecimal(mBucket.wastageBadlaProfit).plus(mBucket.labourProfit));
+          mBucket.itemsCount += 1;
+        }
+      }
+
+      const discount = roundCurrency(Number(inv.discountAmount || 0));
+      const grossProfit = roundCurrency(toDecimal(invWastageProfit).plus(invLabourProfit));
+      const netProfit = roundCurrency(toDecimal(grossProfit).minus(discount));
+      const billAmt = roundCurrency(Number(inv.grandTotal || inv.netPayable || 0));
+      const avgWastagePercent = invItems.length > 0 ? Number((invPercentSum / invItems.length).toFixed(2)) : 0;
+
+      totalNetSales = roundCurrency(toDecimal(totalNetSales).plus(billAmt));
+      totalWastageBadlaWeight = roundFineWeight(toDecimal(totalWastageBadlaWeight).plus(invWastageWt));
+      totalGoldProfitWeight = roundFineWeight(toDecimal(totalGoldProfitWeight).plus(invGoldProfitWt));
+      totalSilverProfitWeight = roundFineWeight(toDecimal(totalSilverProfitWeight).plus(invSilverProfitWt));
+      totalWastageBadlaProfit = roundCurrency(toDecimal(totalWastageBadlaProfit).plus(invWastageProfit));
+      totalLabourProfit = roundCurrency(toDecimal(totalLabourProfit).plus(invLabourProfit));
+      totalDiscount = roundCurrency(toDecimal(totalDiscount).plus(discount));
+
+      return {
+        id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        invoiceDate: inv.invoiceDate,
+        customerName: inv.customerName || 'Walk-in Customer',
+        isWholesale,
+        billAmount: billAmt,
+        netWeight: roundWeight(invNetWt),
+        fineWeight: roundFineWeight(invFineWt),
+        wastageBadlaPercent: avgWastagePercent,
+        wastageBadlaWeight: roundFineWeight(invWastageWt),
+        goldProfitWeight: roundFineWeight(invGoldProfitWt),
+        silverProfitWeight: roundFineWeight(invSilverProfitWt),
+        wastageBadlaProfit: roundCurrency(invWastageProfit),
+        labourProfit: roundCurrency(invLabourProfit),
+        discountAmount: discount,
+        grossProfit,
+        netProfit,
+        balanceAmount: roundCurrency(Number(inv.balanceAmount || 0)),
+      };
+    });
+
+    const totalGrossProfit = roundCurrency(toDecimal(totalWastageBadlaProfit).plus(totalLabourProfit));
+    const totalNetProfit = roundCurrency(toDecimal(totalGrossProfit).minus(totalDiscount));
+    const marginPercent =
+      totalNetSales > 0 ? Number(toDecimal(totalNetProfit).div(totalNetSales).mul(100).toDecimalPlaces(2).toNumber()) : 0;
+
+    const metalBreakdown = Array.from(metalAgg.values()).filter((m) => {
+      const code = m.metalCode;
+      return code === 'GOLD' || code === 'SILVER' || m.itemsCount > 0 || m.wastageBadlaWeight !== 0 || m.labourProfit > 0;
+    });
+
+    return {
+      summary: {
+        invoicesCount: invoicesRows.length,
+        totalNetSales,
+        totalWastageBadlaWeight,
+        totalGoldProfitWeight,
+        totalSilverProfitWeight,
+        totalWastageBadlaProfit,
+        totalLabourProfit,
+        totalGrossProfit,
+        totalDiscount,
+        totalNetProfit,
+        marginPercent,
+      },
+      metalBreakdown,
+      invoices: invoiceBreakdown,
     };
   }
 }

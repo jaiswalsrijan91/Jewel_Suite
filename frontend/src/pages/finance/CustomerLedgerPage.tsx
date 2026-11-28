@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { financeApi, CreatePaymentInput, CreateAdjustmentInput } from '../../services/finance';
 import { customerApi } from '../../services/masters';
+import { settingsApi, ShopProfile } from '../../services/settings';
 import { Customer, LedgerEntry, PartyStatementSummary, PartyMetalLedgerRecord, PartyMetalBalanceSummary } from '../../types';
 import { CustomerSearchSelect } from '../../components/CustomerSearchSelect';
+import { printLedgerStatement, exportLedgerCsv } from '../../utils/ledgerExport';
 import {
   Users,
   SlidersHorizontal,
@@ -10,6 +12,8 @@ import {
   Receipt,
   Scale,
   Coins,
+  Printer,
+  Download,
 } from 'lucide-react';
 import './Finance.css';
 import '../workshop/Workshop.css';
@@ -24,6 +28,7 @@ export const CustomerLedgerPage: React.FC = () => {
   const [activeLedgerTab, setActiveLedgerTab] = useState<'CURRENCY' | 'METAL'>('CURRENCY');
   const [selectedMetalFilter, setSelectedMetalFilter] = useState<string>('ALL');
   const [loading, setLoading] = useState(false);
+  const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
 
   // Filters
   const [fromDate, setFromDate] = useState('');
@@ -54,6 +59,7 @@ export const CustomerLedgerPage: React.FC = () => {
         }
       })
       .catch((err) => console.error(err));
+    settingsApi.getShopProfile().then((p) => setShopProfile(p)).catch(() => {});
   }, []);
 
   const loadLedger = async () => {
@@ -155,6 +161,57 @@ export const CustomerLedgerPage: React.FC = () => {
           </div>
         </div>
         <div className="workshop-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              if (!selectedCustomer) return;
+              printLedgerStatement({
+                partyKind: 'CUSTOMER',
+                partyName: selectedCustomer.name,
+                partyCode: selectedCustomer.customer_code,
+                partyPhone: selectedCustomer.phone,
+                partyAddress: [selectedCustomer.address, selectedCustomer.city].filter(Boolean).join(', '),
+                fromDate,
+                toDate,
+                shopProfile,
+                statement,
+                currencyEntries: entries,
+                metalBalances,
+                metalEntries: metalEntries.filter((e) => selectedMetalFilter === 'ALL' || e.metal_code === selectedMetalFilter),
+                activeTab: activeLedgerTab,
+              });
+            }}
+            disabled={!selectedCustomerId}
+            title="Print or Save Khata Statement as PDF"
+          >
+            <Printer size={16} /> Print / PDF
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              if (!selectedCustomer) return;
+              exportLedgerCsv({
+                partyKind: 'CUSTOMER',
+                partyName: selectedCustomer.name,
+                partyCode: selectedCustomer.customer_code,
+                partyPhone: selectedCustomer.phone,
+                fromDate,
+                toDate,
+                shopProfile,
+                statement,
+                currencyEntries: entries,
+                metalBalances,
+                metalEntries: metalEntries.filter((e) => selectedMetalFilter === 'ALL' || e.metal_code === selectedMetalFilter),
+                activeTab: activeLedgerTab,
+              });
+            }}
+            disabled={!selectedCustomerId}
+            title="Export Khata Statement to Excel CSV"
+          >
+            <Download size={16} /> Export CSV
+          </button>
           <button
             className="btn-primary"
             onClick={() => {

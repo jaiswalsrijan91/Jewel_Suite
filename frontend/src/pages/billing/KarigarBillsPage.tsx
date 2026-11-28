@@ -20,6 +20,8 @@ import {
   Calendar,
 } from 'lucide-react';
 import { formatWeight, formatCurrency } from '../../utils/precision';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './KarigarBillsPage.css';
 
 export const KarigarBillsPage: React.FC = () => {
@@ -220,6 +222,66 @@ export const KarigarBillsPage: React.FC = () => {
         </div>
 
         <div className="karigar-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Karigar Labour & Settlement Bills',
+                subtitle: `Showing ${jobs.length} of ${total} jobs`,
+                fileName: 'Karigar_Bills_Register',
+                shopName: shopProfile?.name || 'Jewel Suite Store',
+                landscape: true,
+                columns: [
+                  { header: 'Job #' },
+                  { header: 'Karigar' },
+                  { header: 'Type' },
+                  { header: 'Issue Date' },
+                  { header: 'Issued Wt (g)', align: 'right' },
+                  { header: 'Returned Wt (g)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: jobs.map((j) => [
+                  j.job_number,
+                  j.karigar_name || '-',
+                  j.job_type || '-',
+                  j.issue_date || '-',
+                  Number(j.estimated_weight || 0).toFixed(3),
+                  Number(j.returned_weight || 0).toFixed(3),
+                  Number(j.actual_labour || j.estimated_labour || 0).toFixed(2),
+                  j.status,
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Karigar Labour & Settlement Bills',
+                subtitle: `Showing ${jobs.length} of ${total} jobs`,
+                fileName: 'Karigar_Bills_Register',
+                shopName: shopProfile?.name || 'Jewel Suite Store',
+                columns: [
+                  { header: 'Job #' },
+                  { header: 'Karigar' },
+                  { header: 'Type' },
+                  { header: 'Issue Date' },
+                  { header: 'Issued Wt (g)', align: 'right' },
+                  { header: 'Returned Wt (g)', align: 'right' },
+                  { header: 'Labour (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: jobs.map((j) => [
+                  j.job_number,
+                  j.karigar_name || '-',
+                  j.job_type || '-',
+                  j.issue_date || '-',
+                  Number(j.estimated_weight || 0).toFixed(3),
+                  Number(j.returned_weight || 0).toFixed(3),
+                  Number(j.actual_labour || j.estimated_labour || 0).toFixed(2),
+                  j.status,
+                ]),
+              })
+            }
+            disabled={jobs.length === 0}
+          />
           <button
             type="button"
             className="btn btn-outline btn-sm"

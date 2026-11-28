@@ -35,9 +35,7 @@ import {
   Save,
   CheckCircle,
   AlertTriangle,
-  Upload,
   KeyRound,
-  UserPlus,
   RefreshCw,
   Database,
   Landmark,
@@ -101,16 +99,12 @@ export const SettingsPage: React.FC = () => {
     new_password: '',
     confirm_password: '',
   });
-  const [displayPinForm, setDisplayPinForm] = useState({
-    pin: '1234',
-  });
   const [storeConfigPassForm, setStoreConfigPassForm] = useState({
     password: '1234',
     confirm_password: '1234',
     lock_enabled: true,
   });
   const [showLoginPassText, setShowLoginPassText] = useState<boolean>(false);
-  const [showDisplayPinText, setShowDisplayPinText] = useState<boolean>(false);
   const [showStoreConfigPassText, setShowStoreConfigPassText] = useState<boolean>(false);
 
   const [loading, setLoading] = useState<boolean>(true);
@@ -128,7 +122,7 @@ export const SettingsPage: React.FC = () => {
   const [amc, setAmc] = useState<AMCLicenseInfo | null>(null);
   const [dbInfo, setDbInfo] = useState<DatabaseInfo | null>(null);
   const [about, setAbout] = useState<AboutSystemInfo | null>(null);
-  const [userList, setUserList] = useState<UserDetail[]>([]);
+  const [, setUserList] = useState<UserDetail[]>([]);
   const [receivingAccounts, setReceivingAccounts] = useState<ShopReceivingAccount[]>([]);
   const [storeMetals, setStoreMetals] = useState<Metal[]>([]);
   const [togglingMetal, setTogglingMetal] = useState<string | null>(null);
@@ -366,8 +360,8 @@ export const SettingsPage: React.FC = () => {
           db_path: 'data/jewel-suite.db',
           db_size_bytes: 1048576,
           applied_migrations_count: 10,
-          support_phone: '+91 80000 12345',
-          support_email: 'support@jewelsuite.local',
+          support_phone: '+91 9565551550',
+          support_email: 'srijanatwork7@gmail.com',
         }
       );
 
@@ -386,9 +380,6 @@ export const SettingsPage: React.FC = () => {
               ...prev,
               username: secData.current_username || user?.username || 'admin',
             }));
-            setDisplayPinForm({
-              pin: secData.display_mode_pin || '1234',
-            });
             setStoreConfigPassForm({
               password: secData.store_config_password || '1234',
               confirm_password: secData.store_config_password || '1234',
@@ -437,33 +428,6 @@ export const SettingsPage: React.FC = () => {
     } finally {
       setSaving(false);
     }
-  };
-
-  // Logo upload
-  const handleLogoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (file.size > 2 * 1024 * 1024) {
-      showNotification('error', 'Logo file size exceeds 2MB limit');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = async () => {
-      const base64Data = reader.result as string;
-      try {
-        setSaving(true);
-        await settingsApi.uploadLogo(base64Data, file.type);
-        showNotification('success', 'Shop Logo uploaded successfully');
-        loadAllSettings();
-      } catch (err: any) {
-        showNotification('error', err.message || 'Failed to upload logo');
-      } finally {
-        setSaving(false);
-      }
-    };
-    reader.readAsDataURL(file);
   };
 
   // Save Billing & Sequences
@@ -827,21 +791,6 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  // Deactivate User
-  const handleDeactivateUser = async (userToDeactivate: UserDetail) => {
-    if (!window.confirm(`Are you sure you want to deactivate user '${userToDeactivate.username}'?`)) {
-      return;
-    }
-    try {
-      await settingsApi.deactivateUser(userToDeactivate.id);
-      showNotification('success', `User '${userToDeactivate.username}' deactivated`);
-      const updatedUsers = await settingsApi.getUsers();
-      setUserList(updatedUsers);
-    } catch (err: any) {
-      showNotification('error', err.message || 'Failed to deactivate user');
-    }
-  };
-
   // Store Configuration Lock Handlers
   const handleConfigUnlock = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -920,28 +869,6 @@ export const SettingsPage: React.FC = () => {
       showNotification('success', 'Login credentials updated successfully.');
     } catch (err: any) {
       showNotification('error', err.message || 'Failed to update login credentials');
-    } finally {
-      setSavingSecurity(null);
-    }
-  };
-
-  const handleUpdateDisplayPin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const pin = displayPinForm.pin.trim();
-    if (pin.length < 4) {
-      showNotification('error', 'Display Mode PIN must be at least 4 digits/characters');
-      return;
-    }
-    setSavingSecurity('pin');
-    try {
-      const updated = await settingsApi.updateSecurity({
-        display_mode_pin: pin,
-      });
-      setSecurity(updated);
-      setDisplayPinForm({ pin: updated.display_mode_pin });
-      showNotification('success', 'Display Mode (Live Figures) PIN updated successfully.');
-    } catch (err: any) {
-      showNotification('error', err.message || 'Failed to update Display Mode PIN');
     } finally {
       setSavingSecurity(null);
     }
@@ -1300,17 +1227,6 @@ export const SettingsPage: React.FC = () => {
             {isAdmin && (
               <button
                 type="button"
-                className={`tab-btn ${activeTab === 'users' ? 'active' : ''}`}
-                onClick={() => handleTabChange('users')}
-              >
-                <Users size={18} />
-                <span>Staff & Users</span>
-              </button>
-            )}
-
-            {isAdmin && (
-              <button
-                type="button"
                 className={`tab-btn ${activeTab === 'security' ? 'active' : ''}`}
                 onClick={() => handleTabChange('security')}
               >
@@ -1348,26 +1264,6 @@ export const SettingsPage: React.FC = () => {
                 <div>
                   <h3 className="card-title font-serif">Shop Identity & Official Address</h3>
                   <p className="card-desc">Information displayed on tax invoices, estimate slips, and GST returns.</p>
-                </div>
-              </div>
-
-              {/* Logo Section */}
-              <div className="logo-upload-banner">
-                <div className="logo-preview-box">
-                  {shop.logo_path ? (
-                    <img src={settingsApi.getLogoUrl()} alt="Shop Logo" className="logo-img" />
-                  ) : (
-                    <Store size={36} className="text-muted" />
-                  )}
-                </div>
-                <div className="logo-upload-meta">
-                  <h4 className="font-semibold text-sm">Store Header Logo</h4>
-                  <p className="text-xs text-muted">Recommended: PNG or JPG (max 2MB). Printed on A4/A5 invoices.</p>
-                  <label className="btn btn-outline btn-sm upload-btn">
-                    <Upload size={14} />
-                    <span>Upload Logo Image</span>
-                    <input type="file" accept="image/png, image/jpeg, image/webp" onChange={handleLogoUpload} hidden />
-                  </label>
                 </div>
               </div>
 
@@ -1973,7 +1869,13 @@ export const SettingsPage: React.FC = () => {
                         const sampleNum = `${seq.prefix.replace(/[-/]+$/, '')}${seq.financial_year_reset ? `-${currentYear}-` : '-'}${'1'.padStart(seq.padding, '0')}`;
                         return (
                           <tr key={seq.doc_type}>
-                            <td className="font-semibold text-gold">{seq.doc_type.replace('_', ' ')}</td>
+                            <td className="font-semibold text-gold">
+                              {seq.doc_type === 'INVOICE'
+                                ? 'GST TAX INVOICE'
+                                : seq.doc_type === 'INVOICE_EXEMPT'
+                                ? 'NON-GST / EXEMPTED BILL'
+                                : seq.doc_type.replace(/_/g, ' ')}
+                            </td>
                             <td>
                               <input
                                 type="text"
@@ -2584,88 +2486,6 @@ export const SettingsPage: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 8: USERS & STAFF MANAGEMENT */}
-          {activeTab === 'users' && isAdmin && (
-            <div className="settings-card">
-              <div className="card-header flex justify-between items-center">
-                <div>
-                  <h3 className="card-title font-serif">Staff User Accounts & Access Control</h3>
-                  <p className="card-desc">Create staff credentials and configure granular permissions. Passwords are encrypted.</p>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-primary btn-sm"
-                  onClick={() => setShowAddUserModal(true)}
-                >
-                  <UserPlus size={16} />
-                  <span>Add Staff User</span>
-                </button>
-              </div>
-
-              <div className="table-responsive">
-                <table className="settings-table">
-                  <thead>
-                    <tr>
-                      <th>Username</th>
-                      <th>Full Name</th>
-                      <th>Role</th>
-                      <th>Status</th>
-                      <th>Last Login</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {userList.map((u) => (
-                      <tr key={u.id}>
-                        <td className="font-mono font-bold text-main">{u.username}</td>
-                        <td>{u.full_name || '-'}</td>
-                        <td>
-                          <span className={`badge ${u.role === 'ADMIN' ? 'badge-gold' : 'badge-staff'}`}>
-                            {u.role}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`badge ${u.is_active ? 'badge-success' : 'badge-danger'}`}>
-                            {u.is_active ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-                        <td className="text-xs text-muted">
-                          {u.last_login_at ? new Date(u.last_login_at).toLocaleString('en-IN') : 'Never logged in'}
-                        </td>
-                        <td>
-                          <div className="flex gap-2">
-                            <button
-                              type="button"
-                              className="btn btn-outline btn-xs"
-                              title="Reset Password"
-                              onClick={() => {
-                                setSelectedUserForReset(u);
-                                setShowResetPasswordModal(true);
-                              }}
-                            >
-                              <KeyRound size={12} />
-                              <span>Reset Password</span>
-                            </button>
-
-                            {u.is_active && (
-                              <button
-                                type="button"
-                                className="btn btn-danger-outline btn-xs"
-                                onClick={() => handleDeactivateUser(u)}
-                              >
-                                Deactivate
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
           {/* TAB: SECURITY, PASSWORDS & ACCESS CONTROL */}
           {activeTab === 'security' && isAdmin && (
             <div className="space-y-6">
@@ -2772,94 +2592,7 @@ export const SettingsPage: React.FC = () => {
                 </form>
               </div>
 
-              {/* Card 2: Display Mode PIN (JEWEL SUITE POS • TERMINAL 01) */}
-              <div className="settings-card">
-                <div className="card-header flex justify-between items-center">
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h3 className="card-title font-serif flex items-center gap-2">
-                        <Lock size={18} className="gold" />
-                        <span>Dashboard Display Mode PIN</span>
-                      </h3>
-                      <span className="security-tag-badge font-mono" style={{ background: '#FEF3C7', color: '#B45309' }}>
-                        JEWEL SUITE POS • TERMINAL 01
-                      </span>
-                    </div>
-                    <p className="card-desc">
-                      Set the PIN required to unlock <strong>Display Mode: On (Live)</strong> from <strong>Off (Masked)</strong> on the Dashboard.
-                    </p>
-                  </div>
-                  <span className="badge badge-system font-mono">COUNTER PRIVACY</span>
-                </div>
-
-                <form onSubmit={handleUpdateDisplayPin} className="card-body">
-                  <div style={{ background: '#F8FAFC', padding: '1rem', borderRadius: '8px', border: '1px solid #E2E8F0', marginBottom: '1.25rem' }}>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-bold text-muted uppercase tracking-wider">Dashboard Privacy Mode</span>
-                      <span className="badge badge-success font-mono">ACTIVE (PROTECTED)</span>
-                    </div>
-                    <p className="text-xs text-muted mb-0">
-                      When Display Mode is <strong>Off (Masked)</strong>, all real-time financial figures (Total Sales, Net Revenue, Cash-in-Hand, Gold & Silver physical balances) are masked with <code className="font-mono">••••••••</code> to protect confidentiality at the counter. Entering this PIN reveals live numbers.
-                    </p>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="form-group">
-                      <label className="form-label font-bold">Display Mode Unlock PIN *</label>
-                      <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                        <input
-                          type={showDisplayPinText ? 'text' : 'password'}
-                          className="form-control font-mono font-bold text-lg text-center"
-                          value={displayPinForm.pin}
-                          onChange={(e) => setDisplayPinForm({ pin: e.target.value })}
-                          placeholder="e.g. 1234"
-                          required
-                          minLength={4}
-                          maxLength={12}
-                          style={{ letterSpacing: showDisplayPinText ? 'normal' : '0.25em' }}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setShowDisplayPinText(!showDisplayPinText)}
-                          style={{
-                            position: 'absolute',
-                            right: '10px',
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            color: '#6B7280',
-                            padding: '4px',
-                          }}
-                        >
-                          {showDisplayPinText ? <EyeOff size={16} /> : <Eye size={16} />}
-                        </button>
-                      </div>
-                      <small className="form-hint">Default PIN is 1234. Minimum 4 digits or characters.</small>
-                    </div>
-
-                    <div className="flex flex-col justify-center">
-                      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg text-xs text-amber-900">
-                        <strong className="block mb-1 font-semibold">Counter Privacy Protection:</strong>
-                        Visitors standing at the counter cannot view daily revenue or stock figures without entering this PIN.
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end mt-4 pt-3 border-t border-subtle">
-                    <button
-                      type="submit"
-                      disabled={savingSecurity === 'pin'}
-                      className="btn btn-primary"
-                      style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                    >
-                      <Save size={16} />
-                      <span>{savingSecurity === 'pin' ? 'Saving PIN...' : 'Save Display Mode PIN'}</span>
-                    </button>
-                  </div>
-                </form>
-              </div>
-
-              {/* Card 3: Store Configuration Access Password */}
+              {/* Card 2: Store Configuration Access Password */}
               <div className="settings-card">
                 <div className="card-header flex justify-between items-center">
                   <div>

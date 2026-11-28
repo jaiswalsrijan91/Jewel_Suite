@@ -15,6 +15,8 @@ import {
   User,
   Store,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Workshop.css';
 
 export const RepairsPage: React.FC = () => {
@@ -223,7 +225,61 @@ export const RepairsPage: React.FC = () => {
             Customer intake receipts & internal shop inventory repairs with strict ownership separation
           </div>
         </div>
-        <div className="workshop-actions">
+        <div className="workshop-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Jewellery Repairs Register',
+                subtitle: `Total Repairs Shown: ${repairs.length}`,
+                fileName: 'Repairs_Register',
+                landscape: true,
+                columns: [
+                  { header: 'Repair #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Item' },
+                  { header: 'Weight (g)', align: 'right' },
+                  { header: 'Est. Charge (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: repairs.map((r: any) => [
+                  r.repair_number || '-',
+                  r.received_date || r.created_at || '-',
+                  r.customer_name || '-',
+                  r.item_description || r.item_name || '-',
+                  Number(r.gross_weight || r.weight || 0).toFixed(3),
+                  Number(r.final_charge ?? r.estimated_charge ?? 0).toFixed(2),
+                  r.status || '-',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Jewellery Repairs Register',
+                subtitle: `Total Repairs Shown: ${repairs.length}`,
+                fileName: 'Repairs_Register',
+                columns: [
+                  { header: 'Repair #' },
+                  { header: 'Date' },
+                  { header: 'Customer' },
+                  { header: 'Item' },
+                  { header: 'Weight (g)', align: 'right' },
+                  { header: 'Est. Charge (₹)', align: 'right' },
+                  { header: 'Status' },
+                ],
+                rows: repairs.map((r: any) => [
+                  r.repair_number || '-',
+                  r.received_date || r.created_at || '-',
+                  r.customer_name || '-',
+                  r.item_description || r.item_name || '-',
+                  Number(r.gross_weight || r.weight || 0).toFixed(3),
+                  Number(r.final_charge ?? r.estimated_charge ?? 0).toFixed(2),
+                  r.status || '-',
+                ]),
+              })
+            }
+            disabled={repairs.length === 0}
+          />
           <button className="btn-primary" onClick={() => setShowIntakeModal(true)}>
             <Plus size={16} /> New Repair Intake
           </button>

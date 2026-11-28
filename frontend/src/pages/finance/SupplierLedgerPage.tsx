@@ -2,13 +2,17 @@
 import React, { useState, useEffect } from 'react';
 import { financeApi, CreatePaymentInput, CreateAdjustmentInput } from '../../services/finance';
 import { supplierApi } from '../../services/masters';
+import { settingsApi, ShopProfile } from '../../services/settings';
 import { Supplier, LedgerEntry, PartyStatementSummary } from '../../types';
+import { printLedgerStatement, exportLedgerCsv } from '../../utils/ledgerExport';
 import {
   Truck,
   ArrowUpRight,
   SlidersHorizontal,
   Scale,
   ShoppingBag,
+  Printer,
+  Download,
 } from 'lucide-react';
 import './Finance.css';
 import '../workshop/Workshop.css';
@@ -19,6 +23,7 @@ export const SupplierLedgerPage: React.FC = () => {
   const [entries, setEntries] = useState<LedgerEntry[]>([]);
   const [statement, setStatement] = useState<PartyStatementSummary | null>(null);
   const [loading, setLoading] = useState(false);
+  const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
 
   // Filters
   const [fromDate, setFromDate] = useState('');
@@ -49,6 +54,7 @@ export const SupplierLedgerPage: React.FC = () => {
         }
       })
       .catch((err) => console.error(err));
+    settingsApi.getShopProfile().then((p) => setShopProfile(p)).catch(() => {});
   }, []);
 
   const loadLedger = async () => {
@@ -139,6 +145,51 @@ export const SupplierLedgerPage: React.FC = () => {
           </div>
         </div>
         <div className="workshop-actions">
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              if (!selectedSupplier) return;
+              printLedgerStatement({
+                partyKind: 'SUPPLIER',
+                partyName: selectedSupplier.name,
+                partyCode: selectedSupplier.supplier_code,
+                partyPhone: selectedSupplier.phone,
+                partyAddress: [selectedSupplier.address, selectedSupplier.city].filter(Boolean).join(', '),
+                fromDate,
+                toDate,
+                shopProfile,
+                statement,
+                currencyEntries: entries,
+              });
+            }}
+            disabled={!selectedSupplierId}
+            title="Print or Save Supplier Statement as PDF"
+          >
+            <Printer size={16} /> Print / PDF
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={() => {
+              if (!selectedSupplier) return;
+              exportLedgerCsv({
+                partyKind: 'SUPPLIER',
+                partyName: selectedSupplier.name,
+                partyCode: selectedSupplier.supplier_code,
+                partyPhone: selectedSupplier.phone,
+                fromDate,
+                toDate,
+                shopProfile,
+                statement,
+                currencyEntries: entries,
+              });
+            }}
+            disabled={!selectedSupplierId}
+            title="Export Supplier Statement to Excel CSV"
+          >
+            <Download size={16} /> Export CSV
+          </button>
           <button
             className="btn-primary"
             onClick={() => {

@@ -1,0 +1,22 @@
+{
+  "name": "@jewel-suite/vendor-generator",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "jewel-vendor-gen": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/cli.js",
+    "gui": "node dist/server.js"
+  },
+  "dependencies": {
+    "@jewel-suite/licensing": "file:../../packages/licensing"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.1",
+    "typescript": "^5.7.3"
+  }
+}
+

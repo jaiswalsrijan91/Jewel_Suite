@@ -368,7 +368,61 @@ export interface GstInvoiceRegisterItem {
   grandTotal: number;
 }
 
-// Shop Header
+// Real Jewellery Profit Analysis (Badla + Wastage + Labour — Tunch Independent)
+export interface ProfitAnalysisSummary {
+  invoicesCount: number;
+  totalNetSales: number;
+  totalWastageBadlaWeight: number;
+  totalGoldProfitWeight: number;
+  totalSilverProfitWeight: number;
+  totalWastageBadlaProfit: number;
+  totalLabourProfit: number;
+  totalGrossProfit: number;
+  totalDiscount: number;
+  totalNetProfit: number;
+  marginPercent: number;
+}
+
+export interface ProfitMetalBreakdownItem {
+  metalId: string;
+  metalCode: string;
+  metalName: string;
+  currentRate: number;
+  wastageBadlaWeight: number;
+  wastageBadlaProfit: number;
+  labourProfit: number;
+  totalProfit: number;
+  itemsCount: number;
+}
+
+export interface ProfitInvoiceItem {
+  id: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  isWholesale: boolean;
+  billAmount: number;
+  netWeight: number;
+  fineWeight: number;
+  wastageBadlaPercent: number;
+  wastageBadlaWeight: number;
+  goldProfitWeight: number;
+  silverProfitWeight: number;
+  wastageBadlaProfit: number;
+  labourProfit: number;
+  discountAmount: number;
+  grossProfit: number;
+  netProfit: number;
+  balanceAmount: number;
+}
+
+export interface ProfitAnalysisData {
+  summary: ProfitAnalysisSummary;
+  metalBreakdown: ProfitMetalBreakdownItem[];
+  invoices: ProfitInvoiceItem[];
+}
+
+// Header & Dashboard
 export interface ShopReportHeader {
   shopName: string;
   address: string | null;
@@ -378,6 +432,54 @@ export interface ShopReportHeader {
   reportName: string;
   dateRange: string;
   generatedOn: string;
+}
+
+// Metal Tracker Dashboard Types
+export interface MetalPeriodStats {
+  grossWeight: number;
+  netWeight: number;
+  fineWeight: number;
+  value: number;
+  count: number;
+}
+
+export interface MetalPeriodBreakdown {
+  purchase: MetalPeriodStats;
+  directInward: MetalPeriodStats;
+  exchangeIn: MetalPeriodStats;
+  metalToMetalIn: MetalPeriodStats;
+  totalBuy: MetalPeriodStats;
+  retailSale: MetalPeriodStats;
+  metalToMetalOut: MetalPeriodStats;
+  sale: MetalPeriodStats;
+  netFlowFine: number;
+  netFlowNet: number;
+  inwardLiveValue: number;
+  retailSaleValue: number;
+  metalToMetalInValue: number;
+  metalToMetalOutValue: number;
+  metalToMetalNetFine: number;
+  metalToMetalNetValue: number;
+}
+
+export interface MetalTrackerItem {
+  metalId: string;
+  metalCode: string;
+  metalName: string;
+  currentRate: number;
+  stockGrossWeight: number;
+  stockNetWeight: number;
+  stockFineWeight: number;
+  stockItemsCount: number;
+  stockValue: number;
+  girviFineWeight: number;
+  girviNetWeight: number;
+  karigarFineWeight: number;
+  periods: {
+    today: MetalPeriodBreakdown;
+    thisMonth: MetalPeriodBreakdown;
+    allTime: MetalPeriodBreakdown;
+  };
 }
 
 // Dashboard Metrics
@@ -404,6 +506,7 @@ export interface DashboardMetricsData {
   activeLoansAmount: number;
   monthlyGstCollected: number;
   cashInDrawer?: number;
+  metalTracker?: MetalTrackerItem[];
 }
 
 function buildQuery(params: Record<string, any>): string {
@@ -507,6 +610,9 @@ export const reportsApi = {
 
   getDashboardMetrics: () =>
     request<DashboardMetricsData>('/api/reports/dashboard-metrics'),
+
+  getProfitAnalysis: (params: DateFilterParams & { search?: string } = {}) =>
+    request<ProfitAnalysisData>(`/api/reports/profit-analysis${buildQuery(params)}`),
 
   // CSV Direct Download Helper
   downloadCsv: async (reportType: string, params: Record<string, any> = {}): Promise<void> => {

@@ -9,6 +9,8 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import './Finance.css';
 import '../workshop/Workshop.css';
 
@@ -141,7 +143,61 @@ export const PaymentsPage: React.FC = () => {
             Central voucher registry for all cash, UPI, bank, and card receipts & disbursements
           </div>
         </div>
-        <div className="workshop-actions">
+        <div className="workshop-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Payments & Receipts Vouchers Register',
+                subtitle: `Total Vouchers Shown: ${payments.length}`,
+                fileName: 'Payments_Vouchers',
+                landscape: true,
+                columns: [
+                  { header: 'Voucher #' },
+                  { header: 'Date' },
+                  { header: 'Direction' },
+                  { header: 'Party' },
+                  { header: 'Mode' },
+                  { header: 'Reference' },
+                  { header: 'Amount (₹)', align: 'right' },
+                ],
+                rows: payments.map((p: any) => [
+                  p.payment_number || p.id?.slice(0, 8) || '-',
+                  p.payment_date || p.created_at || '-',
+                  p.direction || '-',
+                  p.party_name || p.customer_name || p.supplier_name || p.karigar_name || '-',
+                  p.payment_mode || '-',
+                  p.reference_number || '-',
+                  Number(p.amount || 0).toFixed(2),
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Payments & Receipts Vouchers Register',
+                subtitle: `Total Vouchers Shown: ${payments.length}`,
+                fileName: 'Payments_Vouchers',
+                columns: [
+                  { header: 'Voucher #' },
+                  { header: 'Date' },
+                  { header: 'Direction' },
+                  { header: 'Party' },
+                  { header: 'Mode' },
+                  { header: 'Reference' },
+                  { header: 'Amount (₹)', align: 'right' },
+                ],
+                rows: payments.map((p: any) => [
+                  p.payment_number || p.id?.slice(0, 8) || '-',
+                  p.payment_date || p.created_at || '-',
+                  p.direction || '-',
+                  p.party_name || p.customer_name || p.supplier_name || p.karigar_name || '-',
+                  p.payment_mode || '-',
+                  p.reference_number || '-',
+                  Number(p.amount || 0).toFixed(2),
+                ]),
+              })
+            }
+            disabled={payments.length === 0}
+          />
           <button className="btn-primary" onClick={() => setShowModal(true)}>
             <Plus size={16} /> New Payment Voucher
           </button>

@@ -1,19 +1,15 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
 import { rateApi } from '../services/masters';
 import { inventoryApi } from '../services/inventory';
 import { financeApi } from '../services/finance';
-import { reportsApi, DashboardMetricsData } from '../services/reports';
-import { settingsApi } from '../services/settings';
+import { reportsApi, DashboardMetricsData, MetalTrackerItem } from '../services/reports';
 import { CurrentRate, StockValuationResponse, FinanceSummary, Metal, MetalPurity } from '../types';
+import { ExportButtons } from '../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf, UniversalExportOptions } from '../utils/universalExport';
 import {
-  TrendingUp,
   Scale,
-  ShieldCheck,
-  Database,
   Layers,
-  Sparkles,
   Wallet,
   Coins,
   Plus,
@@ -22,22 +18,20 @@ import {
   X,
   CheckCircle2,
   ArrowRight,
+  ArrowDownLeft,
+  ArrowUpRight,
+  IndianRupee,
+  Activity,
+  Package,
   Flame,
   Check,
-  SlidersHorizontal,
   Eye,
   EyeOff,
-  Lock,
-  Unlock,
-  KeyRound,
-  ChevronDown,
-  ChevronUp,
 } from 'lucide-react';
 import './DashboardPage.css';
 
 export const DashboardPage: React.FC = () => {
   const navigate = useNavigate();
-  const { user, health } = useAuth();
   const [rates, setRates] = useState<CurrentRate[]>([]);
   const [metals, setMetals] = useState<Metal[]>([]);
   const [purities, setPurities] = useState<MetalPurity[]>([]);
@@ -46,19 +40,19 @@ export const DashboardPage: React.FC = () => {
   const [finance, setFinance] = useState<FinanceSummary | null>(null);
   const [reportMetrics, setReportMetrics] = useState<DashboardMetricsData | null>(null);
 
-  // Privacy / Counter Display Mode (Always masked on every visit to dashboard)
-  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(true);
+  // Simple 1-click Mask / Unmask toggle (no password prompt)
+  const [isPrivacyMode, setIsPrivacyMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('jewel_dashboard_masked') === '1';
+    } catch {
+      return false;
+    }
+  });
 
-  // Password / PIN modal state for unlocking Live Figures (Prompts on every visit to dashboard)
-  const [showUnlockModal, setShowUnlockModal] = useState<boolean>(true);
-  const [unlockPin, setUnlockPin] = useState<string>('');
-  const [showPinText, setShowPinText] = useState<boolean>(false);
-  const [unlockError, setUnlockError] = useState<string | null>(null);
-  const [isShaking, setIsShaking] = useState<boolean>(false);
-  const pinInputRef = useRef<HTMLInputElement>(null);
-
-  // Collapsible view for advanced full rate cards and foundation health
-  const [showExtendedPanels, setShowExtendedPanels] = useState<boolean>(false);
+  // Dual Book Dashboard Controls (Money ₹ + Metal g)
+  const [dashboardView, setDashboardView] = useState<'both' | 'money' | 'metal'>('both');
+  const [metalPeriod, setMetalPeriod] = useState<'today' | 'thisMonth' | 'allTime'>('today');
+  const [weightBasis, setWeightBasis] = useState<'fine' | 'net'>('fine');
 
   // Quick Rate Update Modal State
   const [showRateModal, setShowRateModal] = useState(false);
@@ -113,8 +107,8 @@ export const DashboardPage: React.FC = () => {
   const gold24 = rates.find((r) => r.metal_code?.toUpperCase() === 'GOLD' && (r.purity_code?.toUpperCase() === '24K' || r.purity_name?.toLowerCase().includes('24k') || r.purity_code === '999'));
   const silver999 = rates.find((r) => r.metal_code?.toUpperCase() === 'SILVER' && (r.purity_code === '999' || r.purity_name?.includes('999') || r.purity_code?.toUpperCase() === '24K'));
 
-  const hasActiveGold = metals.some((m) => m.code?.toUpperCase() === 'GOLD' || m.name?.toLowerCase().includes('gold'));
-  const hasActiveSilver = metals.some((m) => m.code?.toUpperCase() === 'SILVER' || m.name?.toLowerCase().includes('silver'));
+  const hasActiveGold = metals.length === 0 || metals.some((m) => m.code?.toUpperCase() === 'GOLD' || m.name?.toLowerCase().includes('gold'));
+  const hasActiveSilver = metals.length === 0 || metals.some((m) => m.code?.toUpperCase() === 'SILVER' || m.name?.toLowerCase().includes('silver'));
 
   // Sync inline rate inputs when rates load from DB
   useEffect(() => {
@@ -128,94 +122,21 @@ export const DashboardPage: React.FC = () => {
     }
   }, [gold24, silver999, inlineGoldGram, inlineSilverGram]);
 
-  // Auto-focus input when unlock modal opens and handle Escape key
-  useEffect(() => {
-    if (showUnlockModal) {
-      const timer = setTimeout(() => {
-        pinInputRef.current?.focus();
-        pinInputRef.current?.select();
-      }, 50);
-
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape') {
-          setShowUnlockModal(false);
-          setUnlockPin('');
-          setUnlockError(null);
-        }
-      };
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
-    }
-  }, [showUnlockModal]);
-
-  // Privacy Mode Toggle Handler - Password Protected for Live Mode
+  // Simple 1-click Mask / Unmask Toggle (no password required)
   const togglePrivacyMode = () => {
-    if (isPrivacyMode) {
-      // Currently masked -> Require password to reveal live figures
-      setShowUnlockModal(true);
-      setUnlockPin('');
-      setUnlockError(null);
-      setShowPinText(false);
-    } else {
-      // Currently live -> Immediately lock back to masked mode
-      setIsPrivacyMode(true);
-      setRateToast({ type: 'success', message: 'Display Mode: Off (Masked) — Figures locked.' });
-    }
-  };
-
-  const [isVerifyingPin, setIsVerifyingPin] = useState(false);
-
-  const handleUnlockSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const entered = unlockPin.trim();
-    if (!entered) {
-      setUnlockError('Please enter password or PIN');
-      return;
-    }
-
-    setIsVerifyingPin(true);
-    try {
-      const res = await settingsApi.verifyDisplayModePin(entered);
-      if (res.valid) {
-        setIsPrivacyMode(false);
-        setShowUnlockModal(false);
-        setUnlockPin('');
-        setUnlockError(null);
-        setRateToast({
-          type: 'success',
-          message: 'Display Mode: On (Live) — Live financial figures unlocked.',
-        });
-      } else {
-        setUnlockError('Incorrect password or PIN! Please enter the valid Display Mode PIN.');
-        setIsShaking(true);
-        setTimeout(() => setIsShaking(false), 500);
-        pinInputRef.current?.focus();
-        pinInputRef.current?.select();
+    setIsPrivacyMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('jewel_dashboard_masked', next ? '1' : '0');
+      } catch {
+        // Ignore storage errors
       }
-    } catch {
-      // Fallback in case of network issue
-      if (entered === '1234') {
-        setIsPrivacyMode(false);
-        setShowUnlockModal(false);
-        setUnlockPin('');
-        setUnlockError(null);
-        setRateToast({
-          type: 'success',
-          message: 'Display Mode: On (Live) — Live financial figures unlocked.',
-        });
-      } else {
-        setUnlockError('Incorrect password or PIN!');
-        setIsShaking(true);
-        setTimeout(() => setIsShaking(false), 500);
-        pinInputRef.current?.focus();
-        pinInputRef.current?.select();
-      }
-    } finally {
-      setIsVerifyingPin(false);
-    }
+      setRateToast({
+        type: 'success',
+        message: next ? 'Figures Masked (Hidden).' : 'Figures Unmasked (Live).',
+      });
+      return next;
+    });
   };
 
   // Helper to format currency numbers respecting Privacy / Confidential Counter Mode
@@ -227,6 +148,124 @@ export const DashboardPage: React.FC = () => {
       return fallback;
     }
     return `₹${val.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  };
+
+  // Helper to format metal weights (grams) respecting Privacy Mode
+  const formatWeight = (val?: number | null, showSign = false): string => {
+    if (isPrivacyMode) {
+      return '•••• g';
+    }
+    const num = Number(val || 0);
+    if (isNaN(num)) return '0.000 g';
+    const prefix = showSign && num > 0 ? '+' : '';
+    return `${prefix}${num.toFixed(3)} g`;
+  };
+
+  const metalTrackerRows: MetalTrackerItem[] = useMemo(() => {
+    if (reportMetrics?.metalTracker && reportMetrics.metalTracker.length > 0) {
+      return reportMetrics.metalTracker.filter((m) => {
+        const code = (m.metalCode || '').toUpperCase();
+        const name = (m.metalName || '').toUpperCase();
+        if (code === 'GOLD' || code === 'SILVER' || name.includes('GOLD') || name.includes('SILVER')) {
+          return true;
+        }
+        const all = m.periods.allTime;
+        return (
+          m.stockFineWeight > 0 ||
+          m.stockNetWeight > 0 ||
+          m.girviFineWeight > 0 ||
+          m.karigarFineWeight > 0 ||
+          all.totalBuy.fineWeight > 0 ||
+          all.sale.fineWeight > 0
+        );
+      });
+    }
+    const emptyP = { grossWeight: 0, netWeight: 0, fineWeight: 0, value: 0, count: 0 };
+    const emptyB = {
+      purchase: emptyP,
+      directInward: emptyP,
+      exchangeIn: emptyP,
+      metalToMetalIn: emptyP,
+      totalBuy: emptyP,
+      retailSale: emptyP,
+      metalToMetalOut: emptyP,
+      sale: emptyP,
+      netFlowFine: 0,
+      netFlowNet: 0,
+      inwardLiveValue: 0,
+      retailSaleValue: 0,
+      metalToMetalInValue: 0,
+      metalToMetalOutValue: 0,
+      metalToMetalNetFine: 0,
+      metalToMetalNetValue: 0,
+    };
+    return [
+      {
+        metalId: 'fallback-gold',
+        metalCode: 'GOLD',
+        metalName: 'Gold',
+        currentRate: gold24?.rate || 0,
+        stockGrossWeight: 0,
+        stockNetWeight: 0,
+        stockFineWeight: 0,
+        stockItemsCount: 0,
+        stockValue: 0,
+        girviFineWeight: 0,
+        girviNetWeight: 0,
+        karigarFineWeight: 0,
+        periods: { today: emptyB, thisMonth: emptyB, allTime: emptyB },
+      },
+      {
+        metalId: 'fallback-silver',
+        metalCode: 'SILVER',
+        metalName: 'Silver',
+        currentRate: silver999?.rate || 0,
+        stockGrossWeight: 0,
+        stockNetWeight: 0,
+        stockFineWeight: 0,
+        stockItemsCount: 0,
+        stockValue: 0,
+        girviFineWeight: 0,
+        girviNetWeight: 0,
+        karigarFineWeight: 0,
+        periods: { today: emptyB, thisMonth: emptyB, allTime: emptyB },
+      },
+    ];
+  }, [reportMetrics, gold24, silver999]);
+
+  const goldTracker = useMemo(
+    () =>
+      metalTrackerRows.find(
+        (m) => m.metalCode?.toUpperCase() === 'GOLD' || m.metalName?.toUpperCase().includes('GOLD')
+      ) || metalTrackerRows[0],
+    [metalTrackerRows]
+  );
+
+  const silverTracker = useMemo(
+    () =>
+      metalTrackerRows.find(
+        (m) => m.metalCode?.toUpperCase() === 'SILVER' || m.metalName?.toUpperCase().includes('SILVER')
+      ) || metalTrackerRows[1],
+    [metalTrackerRows]
+  );
+
+  const metalPeriodLabel =
+    metalPeriod === 'today' ? 'Today' : metalPeriod === 'thisMonth' ? 'This Month' : 'All Time';
+
+  const getMetricWt = (stats?: { fineWeight: number; netWeight: number }) => {
+    if (!stats) return 0;
+    return weightBasis === 'fine' ? stats.fineWeight : stats.netWeight;
+  };
+
+  const getNetFlowWt = (row?: MetalTrackerItem) => {
+    if (!row) return 0;
+    const p = row.periods[metalPeriod];
+    return weightBasis === 'fine' ? p.netFlowFine : p.netFlowNet;
+  };
+
+  const getStockWt = (row?: MetalTrackerItem) => {
+    if (!row) return 0;
+    return weightBasis === 'fine' ? row.stockFineWeight : row.stockNetWeight;
   };
 
   // Live Physical Metal Stock Breakdown (Gold & Silver Fine Wt + Valuation)
@@ -543,8 +582,77 @@ export const DashboardPage: React.FC = () => {
   };
 
   const formatRate = (rateObj?: CurrentRate) => {
-    if (!rateObj || !rateObj.rate) return 'N/A';
+    if (!rateObj || !rateObj.rate) return '₹0.00/g';
     return `₹${rateObj.rate.toLocaleString('en-IN', { minimumFractionDigits: 2 })}/g`;
+  };
+
+  const buildDashboardExportOpts = (): UniversalExportOptions => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    return {
+      title: `Jewel Suite Dashboard Summary (${metalPeriodLabel})`,
+      subtitle: `Snapshot Date: ${todayStr} | Weight Basis: ${weightBasis.toUpperCase()}`,
+      fileName: `Dashboard_Summary`,
+      landscape: true,
+      summary: [
+        { label: 'Today Sale (₹)', value: Number(reportMetrics?.todaySales ?? finance?.today_sales ?? 0).toFixed(2) },
+        { label: 'All-Time Sale (₹)', value: Number(reportMetrics?.allTimeSales ?? 0).toFixed(2) },
+        { label: 'Today Buy (₹)', value: Number(reportMetrics?.todayPurchases ?? 0).toFixed(2) },
+        { label: 'Total Stock Value (₹)', value: Number(totalMetalValuation || 0).toFixed(2) },
+        { label: 'Active Girvi (₹)', value: Number(reportMetrics?.activeLoansAmount ?? 0).toFixed(2) },
+        { label: 'Cash in Draw (₹)', value: Number(reportMetrics?.cashInDrawer ?? finance?.cash_balance ?? 0).toFixed(2) },
+      ],
+      sections: [
+        {
+          title: `METAL TRACKER (${metalPeriodLabel.toUpperCase()} • ${weightBasis.toUpperCase()} WT)`,
+          columns: [
+            { header: 'Metal' },
+            { header: 'Live Rate (₹/g)', align: 'right' },
+            { header: 'Total Inward (g)', align: 'right' },
+            { header: 'Total Sale Out (g)', align: 'right' },
+            { header: 'Net Flow (g)', align: 'right' },
+            { header: 'Stock Fine Wt (g)', align: 'right' },
+            { header: 'Stock Net Wt (g)', align: 'right' },
+            { header: 'Stock Value (₹)', align: 'right' },
+          ],
+          rows: metalTrackerRows.map((row) => {
+            const p = row.periods[metalPeriod];
+            return [
+              row.metalName,
+              Number(row.currentRate || 0).toFixed(2),
+              Number(getMetricWt(p.totalBuy)).toFixed(3),
+              Number(getMetricWt(p.sale)).toFixed(3),
+              Number(getNetFlowWt(row)).toFixed(3),
+              Number(row.stockFineWeight || 0).toFixed(3),
+              Number(row.stockNetWeight || 0).toFixed(3),
+              Number(row.stockValue || 0).toFixed(2),
+            ];
+          }),
+        },
+        {
+          title: 'PHYSICAL STOCK VALUATION',
+          columns: [
+            { header: 'Metal' },
+            { header: 'Items', align: 'right' },
+            { header: 'Gross Wt (g)', align: 'right' },
+            { header: 'Net Wt (g)', align: 'right' },
+            { header: 'Fine Wt (g)', align: 'right' },
+            { header: 'Valuation (₹)', align: 'right' },
+          ],
+          rows: [
+            ['Gold', goldItemsCount, goldGrossWeight.toFixed(3), goldNetWeight.toFixed(3), goldFineWeight.toFixed(3), goldValuation.toFixed(2)],
+            ['Silver', silverItemsCount, silverGrossWeight.toFixed(3), silverNetWeight.toFixed(3), silverFineWeight.toFixed(3), silverValuation.toFixed(2)],
+          ],
+          totalsRow: [
+            'TOTAL',
+            goldItemsCount + silverItemsCount,
+            (goldGrossWeight + silverGrossWeight).toFixed(3),
+            (goldNetWeight + silverNetWeight).toFixed(3),
+            (goldFineWeight + silverFineWeight).toFixed(3),
+            Number(totalMetalValuation || 0).toFixed(2),
+          ],
+        },
+      ],
+    };
   };
 
   return (
@@ -571,23 +679,26 @@ export const DashboardPage: React.FC = () => {
             <span className="header-system-tag">JEWEL SUITE POS • TERMINAL 01</span>
           </div>
 
-          {/* Hand-drawn Toggle: [switch] On / Off [********] */}
-          <div className="counter-privacy-cluster" title="Toggle Privacy Mode: hides or masks sales and cash from walk-in customers">
+          {/* 1-Click Mask / Unmask Toggle */}
+          <div className="counter-privacy-cluster" title="Toggle Mask / Unmask: instantly hide or show dashboard figures">
             <span className="privacy-label" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Lock size={12} style={{ color: isPrivacyMode ? '#d97706' : '#059669' }} />
-              Display Mode:
+              {isPrivacyMode ? (
+                <EyeOff size={12} style={{ color: '#d97706' }} />
+              ) : (
+                <Eye size={12} style={{ color: '#059669' }} />
+              )}
+              Figures:
             </span>
             <button
               type="button"
               className={`toggle-on-off-btn ${isPrivacyMode ? 'mode-privacy-active' : 'mode-live-active'}`}
               onClick={togglePrivacyMode}
-              title={isPrivacyMode ? 'Counter Privacy ON (Amounts masked with ********). Click to enter password (1234) and reveal.' : 'Live Mode ON (Real amounts visible). Click to lock.'}
+              title={isPrivacyMode ? 'Click to Unmask and show live figures' : 'Click to Mask and hide live figures'}
             >
               <div className="toggle-switch-slider" />
-              <span className="toggle-text-opt">{isPrivacyMode ? 'Off (Masked)' : 'On (Live)'}</span>
+              <span className="toggle-text-opt">{isPrivacyMode ? 'Masked' : 'Unmasked'}</span>
             </button>
 
-            {/* Hand-drawn Asterisks / Mask Box: [ * * * * * * * * ] */}
             <div
               className={`masked-indicator-box ${isPrivacyMode ? 'is-masked' : 'is-visible'}`}
               onClick={togglePrivacyMode}
@@ -599,16 +710,16 @@ export const DashboardPage: React.FC = () => {
                   togglePrivacyMode();
                 }
               }}
-              title={isPrivacyMode ? 'Click to enter password (1234) and reveal live figures' : 'Click to lock and hide live figures'}
+              title={isPrivacyMode ? 'Click to Unmask live figures' : 'Click to Mask live figures'}
             >
               {isPrivacyMode ? (
                 <>
-                  <Lock size={13} className="mask-icon text-amber-600" />
+                  <EyeOff size={13} className="mask-icon text-amber-600" />
                   <span className="asterisks-display font-mono">* * * * * * * *</span>
                 </>
               ) : (
                 <>
-                  <Unlock size={13} className="mask-icon text-emerald-600" />
+                  <Eye size={13} className="mask-icon text-emerald-600" />
                   <span className="asterisks-display font-mono text-emerald-600">₹ LIVE FIGURES</span>
                 </>
               )}
@@ -617,6 +728,13 @@ export const DashboardPage: React.FC = () => {
         </div>
 
         <div className="header-right-cluster">
+          <ExportButtons
+            onExportPdf={() => exportToPdf(buildDashboardExportOpts())}
+            onExportExcel={() => exportToExcelCsv(buildDashboardExportOpts())}
+            pdfLabel="Export PDF"
+            excelLabel="Export Excel"
+          />
+
           <button
             type="button"
             className="btn-refresh-rates"
@@ -630,7 +748,7 @@ export const DashboardPage: React.FC = () => {
           <button
             type="button"
             className="btn-quick-new-bill"
-            onClick={() => navigate('/billing/invoice')}
+            onClick={() => navigate('/billing/create')}
             title="Create a new sale invoice"
           >
             <Plus size={15} />
@@ -639,130 +757,592 @@ export const DashboardPage: React.FC = () => {
         </div>
       </div>
 
-      {/* ROW 1: 4 KPI BLOCKS (Exact layout from sketch) */}
-      <div className="dashboard-row-1-blocks">
-        {/* BLOCK 1: Sale / Summary with Return & Today Sale */}
-        <div
-          className="kpi-block kpi-sale-block"
-          onClick={() => navigate('/reports?category=SALES&report=sales-summary&preset=today')}
-          title="Click to view Sales Summary in Daybook"
-        >
-          <div className="kpi-block-top">
-            <div className="kpi-block-name font-serif">Sale / Summary</div>
-            <div className="badge-return-tag">Return</div>
-          </div>
-
-          <div className="kpi-main-label">Today Sale</div>
-          <div className="kpi-main-value font-mono">
-            {formatAmount(reportMetrics?.todaySales ?? finance?.today_sales ?? 0)}
-          </div>
-
-          <div className="kpi-sub-rows font-mono">
-            <div className="kpi-sub-row">
-              <span className="sub-label">Return:</span>
-              <span className="sub-val">{formatAmount(reportMetrics?.todaySalesReturn ?? 0)}</span>
-            </div>
-            <div className="kpi-sub-row">
-              <span className="sub-label">All Time:</span>
-              <span className="sub-val">{formatAmount(reportMetrics?.allTimeSales ?? 0)}</span>
-            </div>
-            <div className="kpi-sub-row sub-info-line">
-              <span className="bills-count">{reportMetrics?.todaySalesCount || 0} Bills Today</span>
-              <span className="link-arrow">Daybook →</span>
-            </div>
-          </div>
+      {/* DUAL KHATA VIEW SWITCHER BAR (Money ₹ vs Metal g vs Both) */}
+      <div className="dual-khata-bar">
+        <div className="dual-khata-pills" role="tablist" aria-label="Dashboard Tracking Mode">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dashboardView === 'both'}
+            className={`khata-pill-btn ${dashboardView === 'both' ? 'active' : ''}`}
+            onClick={() => setDashboardView('both')}
+          >
+            <Layers size={14} />
+            <span>Both (Money ₹ + Metal g)</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dashboardView === 'money'}
+            className={`khata-pill-btn ${dashboardView === 'money' ? 'active money-active' : ''}`}
+            onClick={() => setDashboardView('money')}
+          >
+            <IndianRupee size={14} />
+            <span>Money / Value (₹)</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={dashboardView === 'metal'}
+            className={`khata-pill-btn ${dashboardView === 'metal' ? 'active metal-active' : ''}`}
+            onClick={() => setDashboardView('metal')}
+          >
+            <Scale size={14} />
+            <span>Metal Tracker (g)</span>
+          </button>
         </div>
 
-        {/* BLOCK 2: Buy / Summary with Return & Today Buy */}
-        <div
-          className="kpi-block kpi-buy-block"
-          onClick={() => navigate('/purchase/bills')}
-          title="Click to view Purchase Bills & Supplier Inwards"
-        >
-          <div className="kpi-block-top">
-            <div className="kpi-block-name font-serif">Buy / Summary</div>
-            <div className="badge-return-tag buy-tag">Return</div>
-          </div>
-
-          <div className="kpi-main-label">Today Buy</div>
-          <div className="kpi-main-value font-mono">
-            {formatAmount(reportMetrics?.todayPurchases ?? 0)}
-          </div>
-
-          <div className="kpi-sub-rows font-mono">
-            <div className="kpi-sub-row">
-              <span className="sub-label">Return:</span>
-              <span className="sub-val">{formatAmount(reportMetrics?.todayPurchasesReturn ?? 0)}</span>
-            </div>
-            <div className="kpi-sub-row">
-              <span className="sub-label">All Time:</span>
-              <span className="sub-val">{formatAmount(reportMetrics?.allTimePurchases ?? 0)}</span>
-            </div>
-            <div className="kpi-sub-row sub-info-line">
-              <span className="bills-count">{reportMetrics?.todayPurchasesCount || 0} Inwards Today</span>
-              <span className="link-arrow">Inwards →</span>
-            </div>
-          </div>
-        </div>
-
-        {/* BLOCK 3: Today Rec / All Time (Collections / Receipts) */}
-        <div
-          className="kpi-block kpi-rec-block"
-          onClick={() => navigate('/reports?category=FINANCE&report=cash-book&preset=today')}
-          title="Click to view Cash Book & Collections"
-        >
-          <div className="kpi-block-top">
-            <div className="kpi-block-name font-serif">Today Rec</div>
-            <div className="badge-rec-tag">Collections</div>
-          </div>
-
-          <div className="kpi-main-label">Today Received (Jama)</div>
-          <div className="kpi-main-value font-mono">
-            {formatAmount(reportMetrics?.todayReceipts ?? finance?.today_collections ?? 0)}
-          </div>
-
-          <div className="kpi-sub-rows font-mono">
-            <div className="kpi-sub-row highlight-rec">
-              <span className="sub-label">All Time:</span>
-              <span className="sub-val">{formatAmount(reportMetrics?.allTimeReceipts ?? 0)}</span>
-            </div>
-            <div className="kpi-sub-row sub-info-line">
-              <span className="bills-count">Cash • UPI • Bank</span>
-              <span className="link-arrow">Ledger →</span>
-            </div>
-          </div>
-        </div>
-
-        {/* BLOCK 4: Today Due / All Time (Baaki / Customer Balances) */}
-        <div
-          className="kpi-block kpi-due-block"
-          onClick={() => navigate('/reports?category=FINANCE&report=receivables')}
-          title="Click to view Customer Receivables (Baaki report)"
-        >
-          <div className="kpi-block-top">
-            <div className="kpi-block-name font-serif">Today Due</div>
-            <div className="badge-due-tag">Baaki / बाकी</div>
-          </div>
-
-          <div className="kpi-main-label">Today's Due (New Balance)</div>
-          <div className="kpi-main-value font-mono">
-            {formatAmount(reportMetrics?.todayDue ?? 0)}
-          </div>
-
-          <div className="kpi-sub-rows font-mono">
-            <div className="kpi-sub-row highlight-due">
-              <span className="sub-label">All Time:</span>
-              <span className="sub-val">
-                {formatAmount(reportMetrics?.allTimeDue ?? reportMetrics?.receivables ?? finance?.total_receivables ?? 0)}
-              </span>
-            </div>
-            <div className="kpi-sub-row sub-info-line">
-              <span className="bills-count">Customer Receivables</span>
-              <span className="link-arrow">Baaki List →</span>
-            </div>
-          </div>
+        <div className="dual-khata-hint font-mono">
+          <span className="hint-dot" />
+          <span>Dual Ledger: Money Value (₹) &amp; Gold / Silver Weight (g) tracked separately</span>
         </div>
       </div>
+
+      {/* =====================================================================
+          SECTION 1: MONEY & VALUE TRACKER (₹ RUPEES BOOK)
+          ===================================================================== */}
+      {dashboardView !== 'metal' && (
+        <section className="dashboard-book-section money-book-section">
+          <div className="book-section-header">
+            <div className="book-section-title-group">
+              <div className="book-section-icon money-icon">
+                <IndianRupee size={16} />
+              </div>
+              <div>
+                <h2 className="book-section-title font-serif">Money &amp; Value Tracker (₹)</h2>
+                <span className="book-section-sub">Sales • Purchases • Collections (Jama) • Customer Due (Baaki)</span>
+              </div>
+            </div>
+            <span className="book-section-pill money-pill font-mono">FINANCIAL BOOK (₹)</span>
+          </div>
+
+          {/* ROW 1: 4 MONEY KPI BLOCKS */}
+          <div className="dashboard-row-1-blocks">
+            {/* BLOCK 1: Sale / Summary with Return & Today Sale */}
+            <div
+              className="kpi-block kpi-sale-block"
+              onClick={() => navigate('/reports?category=SALES&report=sales-summary&preset=today')}
+              title="Click to view Sales Summary in Daybook"
+            >
+              <div className="kpi-block-top">
+                <div className="kpi-block-name font-serif">Sale / Summary</div>
+                <div className="badge-return-tag">Return</div>
+              </div>
+
+              <div className="kpi-main-label">Today Sale</div>
+              <div className="kpi-main-value font-mono">
+                {formatAmount(reportMetrics?.todaySales ?? finance?.today_sales ?? 0)}
+              </div>
+
+              <div className="kpi-sub-rows font-mono">
+                <div className="kpi-sub-row">
+                  <span className="sub-label">Return:</span>
+                  <span className="sub-val">{formatAmount(reportMetrics?.todaySalesReturn ?? 0)}</span>
+                </div>
+                <div className="kpi-sub-row">
+                  <span className="sub-label">All Time:</span>
+                  <span className="sub-val">{formatAmount(reportMetrics?.allTimeSales ?? 0)}</span>
+                </div>
+                <div className="kpi-sub-row sub-info-line">
+                  <span className="bills-count">{reportMetrics?.todaySalesCount || 0} Bills Today</span>
+                  <span className="link-arrow">Daybook →</span>
+                </div>
+              </div>
+            </div>
+
+            {/* BLOCK 2: Buy / Summary with Return & Today Buy */}
+            <div
+              className="kpi-block kpi-buy-block"
+              onClick={() => navigate('/billing/purchases')}
+              title="Click to view Purchase Bills & Supplier Inwards"
+            >
+              <div className="kpi-block-top">
+                <div className="kpi-block-name font-serif">Buy / Summary</div>
+                <div className="badge-return-tag buy-tag">Return</div>
+              </div>
+
+              <div className="kpi-main-label">Today Buy</div>
+              <div className="kpi-main-value font-mono">
+                {formatAmount(reportMetrics?.todayPurchases ?? 0)}
+              </div>
+
+              <div className="kpi-sub-rows font-mono">
+                <div className="kpi-sub-row">
+                  <span className="sub-label">Return:</span>
+                  <span className="sub-val">{formatAmount(reportMetrics?.todayPurchasesReturn ?? 0)}</span>
+                </div>
+                <div className="kpi-sub-row">
+                  <span className="sub-label">All Time:</span>
+                  <span className="sub-val">{formatAmount(reportMetrics?.allTimePurchases ?? 0)}</span>
+                </div>
+                <div className="kpi-sub-row sub-info-line">
+                  <span className="bills-count">{reportMetrics?.todayPurchasesCount || 0} Inwards Today</span>
+                  <span className="link-arrow">Inwards →</span>
+                </div>
+              </div>
+            </div>
+
+            {/* BLOCK 3: Today Rec / All Time (Collections / Receipts) */}
+            <div
+              className="kpi-block kpi-rec-block"
+              onClick={() => navigate('/reports?category=FINANCE&report=cash-book&preset=today')}
+              title="Click to view Cash Book & Collections"
+            >
+              <div className="kpi-block-top">
+                <div className="kpi-block-name font-serif">Today Rec</div>
+                <div className="badge-rec-tag">Collections</div>
+              </div>
+
+              <div className="kpi-main-label">Today Received (Jama)</div>
+              <div className="kpi-main-value font-mono">
+                {formatAmount(reportMetrics?.todayReceipts ?? finance?.today_collections ?? 0)}
+              </div>
+
+              <div className="kpi-sub-rows font-mono">
+                <div className="kpi-sub-row highlight-rec">
+                  <span className="sub-label">All Time:</span>
+                  <span className="sub-val">{formatAmount(reportMetrics?.allTimeReceipts ?? 0)}</span>
+                </div>
+                <div className="kpi-sub-row sub-info-line">
+                  <span className="bills-count">Cash • UPI • Bank</span>
+                  <span className="link-arrow">Ledger →</span>
+                </div>
+              </div>
+            </div>
+
+            {/* BLOCK 4: Today Due / All Time (Baaki / Customer Balances) */}
+            <div
+              className="kpi-block kpi-due-block"
+              onClick={() => navigate('/reports?category=FINANCE&report=receivables')}
+              title="Click to view Customer Receivables (Baaki report)"
+            >
+              <div className="kpi-block-top">
+                <div className="kpi-block-name font-serif">Today Due</div>
+                <div className="badge-due-tag">Baaki / बाकी</div>
+              </div>
+
+              <div className="kpi-main-label">Today's Due (New Balance)</div>
+              <div className="kpi-main-value font-mono">
+                {formatAmount(reportMetrics?.todayDue ?? 0)}
+              </div>
+
+              <div className="kpi-sub-rows font-mono">
+                <div className="kpi-sub-row highlight-due">
+                  <span className="sub-label">All Time:</span>
+                  <span className="sub-val">
+                    {formatAmount(reportMetrics?.allTimeDue ?? reportMetrics?.receivables ?? finance?.total_receivables ?? 0)}
+                  </span>
+                </div>
+                <div className="kpi-sub-row sub-info-line">
+                  <span className="bills-count">Customer Receivables</span>
+                  <span className="link-arrow">Baaki List →</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
+
+      {/* =====================================================================
+          SECTION 2: METAL TRACKER (GOLD & SILVER WEIGHT KHATA - GRAMS)
+          ===================================================================== */}
+      {dashboardView !== 'money' && (
+        <section className="dashboard-book-section metal-book-section">
+          <div className="book-section-header metal-header-wrap">
+            <div className="book-section-title-group">
+              <div className="book-section-icon metal-icon">
+                <Scale size={16} />
+              </div>
+              <div>
+                <h2 className="book-section-title font-serif">Metal Tracker (Gold &amp; Silver — Grams)</h2>
+                <span className="book-section-sub">
+                  Total Buy / Inward • Old Exchange • Metal Sale • Net Movement • Live Physical Stock
+                </span>
+              </div>
+            </div>
+
+            <div className="metal-controls-cluster">
+              {/* Period Switcher */}
+              <div className="metal-segmented-ctrl font-mono" role="group" aria-label="Metal Tracking Period">
+                <button
+                  type="button"
+                  className={`seg-btn ${metalPeriod === 'today' ? 'active' : ''}`}
+                  onClick={() => setMetalPeriod('today')}
+                >
+                  Today
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${metalPeriod === 'thisMonth' ? 'active' : ''}`}
+                  onClick={() => setMetalPeriod('thisMonth')}
+                >
+                  This Month
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${metalPeriod === 'allTime' ? 'active' : ''}`}
+                  onClick={() => setMetalPeriod('allTime')}
+                >
+                  All Time
+                </button>
+              </div>
+
+              {/* Weight Basis Switcher */}
+              <div className="metal-segmented-ctrl basis-ctrl font-mono" role="group" aria-label="Weight Basis">
+                <button
+                  type="button"
+                  className={`seg-btn ${weightBasis === 'fine' ? 'active' : ''}`}
+                  onClick={() => setWeightBasis('fine')}
+                  title="Show Pure / Fine Weight (24K / 999 equivalent)"
+                >
+                  Fine Wt
+                </button>
+                <button
+                  type="button"
+                  className={`seg-btn ${weightBasis === 'net' ? 'active' : ''}`}
+                  onClick={() => setWeightBasis('net')}
+                  title="Show Net Ornament Weight"
+                >
+                  Net Wt
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* 4 METAL KPI CARDS */}
+          <div className="metal-kpi-grid">
+            {/* METAL CARD 1: Metal Buy / Inward */}
+            <div
+              className="metal-kpi-card metal-buy-card"
+              onClick={() => navigate('/billing/purchases')}
+              title="Click to open Purchase Bills & Metal Inwards"
+            >
+              <div className="metal-kpi-head">
+                <span className="metal-kpi-title font-serif">Metal Buy / Inward</span>
+                <span className="metal-kpi-badge buy-badge font-mono">
+                  <ArrowDownLeft size={12} /> {metalPeriodLabel}
+                </span>
+              </div>
+              <div className="metal-kpi-dual-rows font-mono">
+                <div className="metal-kpi-row gold-row">
+                  <span className="mk-label gold-tag">GOLD ({weightBasis === 'fine' ? 'Fine' : 'Net'})</span>
+                  <span className="mk-val">{formatWeight(getMetricWt(goldTracker?.periods[metalPeriod].totalBuy))}</span>
+                </div>
+                <div className="metal-kpi-row silver-row">
+                  <span className="mk-label silver-tag">SILVER ({weightBasis === 'fine' ? 'Fine' : 'Net'})</span>
+                  <span className="mk-val">{formatWeight(getMetricWt(silverTracker?.periods[metalPeriod].totalBuy))}</span>
+                </div>
+              </div>
+              <div className="metal-kpi-foot font-mono">
+                <span>Purchase • Direct Inward • M2M In</span>
+                <span className="link-arrow">Inwards →</span>
+              </div>
+            </div>
+
+            {/* METAL CARD 2: Metal Sale */}
+            <div
+              className="metal-kpi-card metal-sale-card"
+              onClick={() => navigate('/reports?category=SALES&report=metal-sales&preset=today')}
+              title="Click to view Metal-wise Sales Report"
+            >
+              <div className="metal-kpi-head">
+                <span className="metal-kpi-title font-serif">Metal Sale / Out</span>
+                <span className="metal-kpi-badge sale-badge font-mono">
+                  <ArrowUpRight size={12} /> {metalPeriodLabel}
+                </span>
+              </div>
+              <div className="metal-kpi-dual-rows font-mono">
+                <div className="metal-kpi-row gold-row">
+                  <span className="mk-label gold-tag">GOLD ({weightBasis === 'fine' ? 'Fine' : 'Net'})</span>
+                  <span className="mk-val">{formatWeight(getMetricWt(goldTracker?.periods[metalPeriod].sale))}</span>
+                </div>
+                <div className="metal-kpi-row silver-row">
+                  <span className="mk-label silver-tag">SILVER ({weightBasis === 'fine' ? 'Fine' : 'Net'})</span>
+                  <span className="mk-val">{formatWeight(getMetricWt(silverTracker?.periods[metalPeriod].sale))}</span>
+                </div>
+              </div>
+              <div className="metal-kpi-foot font-mono">
+                <span>
+                  Retail + Wholesale ({(goldTracker?.periods[metalPeriod].sale.count || 0) + (silverTracker?.periods[metalPeriod].sale.count || 0)} pcs)
+                </span>
+                <span className="link-arrow">Metal Sales →</span>
+              </div>
+            </div>
+
+            {/* METAL CARD 3: Net Metal Flow (Buy - Sale) */}
+            <div className="metal-kpi-card metal-flow-card">
+              <div className="metal-kpi-head">
+                <span className="metal-kpi-title font-serif">Net Metal Flow</span>
+                <span className="metal-kpi-badge flow-badge font-mono">
+                  <Activity size={12} /> In − Out
+                </span>
+              </div>
+              <div className="metal-kpi-dual-rows font-mono">
+                <div className="metal-kpi-row gold-row">
+                  <span className="mk-label gold-tag">GOLD NET</span>
+                  <span
+                    className={`mk-val ${
+                      getNetFlowWt(goldTracker) > 0
+                        ? 'flow-positive'
+                        : getNetFlowWt(goldTracker) < 0
+                          ? 'flow-negative'
+                          : ''
+                    }`}
+                  >
+                    {formatWeight(getNetFlowWt(goldTracker), true)}
+                  </span>
+                </div>
+                <div className="metal-kpi-row silver-row">
+                  <span className="mk-label silver-tag">SILVER NET</span>
+                  <span
+                    className={`mk-val ${
+                      getNetFlowWt(silverTracker) > 0
+                        ? 'flow-positive'
+                        : getNetFlowWt(silverTracker) < 0
+                          ? 'flow-negative'
+                          : ''
+                    }`}
+                  >
+                    {formatWeight(getNetFlowWt(silverTracker), true)}
+                  </span>
+                </div>
+              </div>
+              <div className="metal-kpi-foot font-mono">
+                <span>{metalPeriodLabel} Weight Surplus / Deficit</span>
+                <span className="flow-legend">+In / −Out</span>
+              </div>
+            </div>
+
+            {/* METAL CARD 4: Physical Metal Balance (In Shop) */}
+            <div
+              className="metal-kpi-card metal-stock-card"
+              onClick={() => navigate('/inventory/stock')}
+              title="Click to open Physical Stock & Showcase"
+            >
+              <div className="metal-kpi-head">
+                <span className="metal-kpi-title font-serif">Shop Metal Stock</span>
+                <span className="metal-kpi-badge stock-badge font-mono">
+                  <Package size={12} /> Live Balance
+                </span>
+              </div>
+              <div className="metal-kpi-dual-rows font-mono">
+                <div className="metal-kpi-row gold-row">
+                  <span className="mk-label gold-tag">GOLD IN SHOP</span>
+                  <span className="mk-val">{formatWeight(getStockWt(goldTracker))}</span>
+                </div>
+                <div className="metal-kpi-row silver-row">
+                  <span className="mk-label silver-tag">SILVER IN SHOP</span>
+                  <span className="mk-val">{formatWeight(getStockWt(silverTracker))}</span>
+                </div>
+              </div>
+              <div className="metal-kpi-foot font-mono">
+                <span>
+                  {(goldTracker?.stockItemsCount || 0) + (silverTracker?.stockItemsCount || 0)} Tagged Items
+                </span>
+                <span className="link-arrow">Stock →</span>
+              </div>
+            </div>
+          </div>
+
+          {/* SEPARATE VALUATION STRIP: METAL-TO-METAL / WHOLESALE vs RETAIL MONEY */}
+          <div className="m2m-valuation-strip">
+            <div className="m2m-strip-card m2m-in-box">
+              <div className="m2m-box-head">
+                <span className="m2m-box-label">METAL-TO-METAL INWARD ({metalPeriodLabel})</span>
+                <span className="m2m-tag in-tag font-mono">FINE RECEIVED</span>
+              </div>
+              <div className="m2m-box-weights font-mono">
+                <span>Au: <strong>{formatWeight(goldTracker?.periods[metalPeriod].metalToMetalIn.fineWeight)}</strong></span>
+                <span className="m2m-sep">•</span>
+                <span>Ag: <strong>{formatWeight(silverTracker?.periods[metalPeriod].metalToMetalIn.fineWeight)}</strong></span>
+              </div>
+              <div className="m2m-box-val font-mono">
+                <span className="m2m-val-lbl">Separate M2M In Valuation:</span>
+                <span className="m2m-val-amt in-amt">
+                  {formatAmount(
+                    metalTrackerRows.reduce((acc, r) => acc + (r.periods[metalPeriod].metalToMetalInValue || 0), 0)
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="m2m-strip-card m2m-out-box">
+              <div className="m2m-box-head">
+                <span className="m2m-box-label">WHOLESALE / M2M OUTWARD ({metalPeriodLabel})</span>
+                <span className="m2m-tag out-tag font-mono">FINE-TO-FINE</span>
+              </div>
+              <div className="m2m-box-weights font-mono">
+                <span>Au: <strong>{formatWeight(goldTracker?.periods[metalPeriod].metalToMetalOut.fineWeight)}</strong></span>
+                <span className="m2m-sep">•</span>
+                <span>Ag: <strong>{formatWeight(silverTracker?.periods[metalPeriod].metalToMetalOut.fineWeight)}</strong></span>
+              </div>
+              <div className="m2m-box-val font-mono">
+                <span className="m2m-val-lbl">Separate M2M Out Valuation:</span>
+                <span className="m2m-val-amt out-amt">
+                  {formatAmount(
+                    metalTrackerRows.reduce((acc, r) => acc + (r.periods[metalPeriod].metalToMetalOutValue || 0), 0)
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="m2m-strip-card m2m-net-box">
+              <div className="m2m-box-head">
+                <span className="m2m-box-label">NET M2M / WHOLESALE BALANCE</span>
+                <span className="m2m-tag net-tag font-mono">IN − OUT</span>
+              </div>
+              <div className="m2m-box-weights font-mono">
+                <span>Au: <strong>{formatWeight(goldTracker?.periods[metalPeriod].metalToMetalNetFine, true)}</strong></span>
+                <span className="m2m-sep">•</span>
+                <span>Ag: <strong>{formatWeight(silverTracker?.periods[metalPeriod].metalToMetalNetFine, true)}</strong></span>
+              </div>
+              <div className="m2m-box-val font-mono">
+                <span className="m2m-val-lbl">Net M2M Live Valuation:</span>
+                <span className="m2m-val-amt net-amt">
+                  {formatAmount(
+                    metalTrackerRows.reduce((acc, r) => acc + (r.periods[metalPeriod].metalToMetalNetValue || 0), 0)
+                  )}
+                </span>
+              </div>
+            </div>
+
+            <div className="m2m-strip-card m2m-retail-box">
+              <div className="m2m-box-head">
+                <span className="m2m-box-label">RETAIL / MONEY SALE VALUATION</span>
+                <span className="m2m-tag retail-tag font-mono">CASH / RATE BILLS</span>
+              </div>
+              <div className="m2m-box-weights font-mono">
+                <span>Au: <strong>{formatWeight(goldTracker?.periods[metalPeriod].retailSale.fineWeight)}</strong></span>
+                <span className="m2m-sep">•</span>
+                <span>Ag: <strong>{formatWeight(silverTracker?.periods[metalPeriod].retailSale.fineWeight)}</strong></span>
+              </div>
+              <div className="m2m-box-val font-mono">
+                <span className="m2m-val-lbl">Separate Retail Billed Value:</span>
+                <span className="m2m-val-amt retail-amt">
+                  {formatAmount(
+                    metalTrackerRows.reduce((acc, r) => acc + (r.periods[metalPeriod].retailSaleValue || 0), 0)
+                  )}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* DETAILED METAL BUY vs SALE vs STOCK LEDGER TABLE */}
+          <div className="metal-ledger-table-card">
+            <div className="metal-table-header-bar">
+              <div className="metal-table-title font-serif">
+                Metal Buy, Direct Inward, Metal-to-Metal, Sale &amp; Stock Balance Sheet
+                <span className="metal-table-period-tag font-mono">
+                  {metalPeriodLabel} • {weightBasis === 'fine' ? 'Fine (Pure) Weight' : 'Net Weight'}
+                </span>
+              </div>
+              <div className="metal-table-quick-links font-mono">
+                <button type="button" onClick={() => navigate('/inventory/metal-inward')}>
+                  + Metal Inward →
+                </button>
+                <button type="button" onClick={() => navigate('/billing/purchases')}>
+                  Purchase Bills →
+                </button>
+                <button type="button" onClick={() => navigate('/reports?category=SALES&report=metal-sales')}>
+                  Metal Sales →
+                </button>
+                <button type="button" onClick={() => navigate('/inventory/stock')}>
+                  Stock List →
+                </button>
+              </div>
+            </div>
+
+            <div className="metal-table-responsive">
+              <table className="metal-ledger-table font-mono">
+                <thead>
+                  <tr>
+                    <th>Metal &amp; Live Rate</th>
+                    <th className="num-col">Purchase + Direct Inward</th>
+                    <th className="num-col">Exchange + M2M In</th>
+                    <th className="num-col">Total Inward</th>
+                    <th className="num-col">Total Sale / Out</th>
+                    <th className="num-col">Net Flow (In − Out)</th>
+                    <th className="num-col">Current Shop Stock</th>
+                    <th className="num-col">Live Stock Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {metalTrackerRows.map((row) => {
+                    const isGoldRow =
+                      row.metalCode?.toUpperCase() === 'GOLD' || row.metalName?.toUpperCase().includes('GOLD');
+                    const isSilverRow =
+                      row.metalCode?.toUpperCase() === 'SILVER' || row.metalName?.toUpperCase().includes('SILVER');
+                    const p = row.periods[metalPeriod];
+                    const netFlowVal = weightBasis === 'fine' ? p.netFlowFine : p.netFlowNet;
+                    const stockPrimary = weightBasis === 'fine' ? row.stockFineWeight : row.stockNetWeight;
+                    const stockSecondary = weightBasis === 'fine' ? row.stockNetWeight : row.stockFineWeight;
+                    const purchasePlusDirect = getMetricWt(p.purchase) + getMetricWt(p.directInward);
+                    const exchangePlusM2m = getMetricWt(p.exchangeIn) + getMetricWt(p.metalToMetalIn);
+
+                    return (
+                      <tr key={row.metalId} className={isGoldRow ? 'row-gold' : isSilverRow ? 'row-silver' : ''}>
+                        <td>
+                          <div className="metal-cell-identity">
+                            <span className={`metal-dot ${isGoldRow ? 'gold' : isSilverRow ? 'silver' : 'other'}`} />
+                            <div>
+                              <div className="metal-cell-name font-sans">{row.metalName}</div>
+                              <div className="metal-cell-rate">
+                                {row.currentRate > 0 ? `₹${row.currentRate.toLocaleString('en-IN')}/g` : 'Rate ₹0/g'}
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                        <td className="num-col">
+                          <div className="cell-primary">{formatWeight(purchasePlusDirect)}</div>
+                          <div className="cell-sub">
+                            Buy: {formatWeight(getMetricWt(p.purchase))} • Inw: {formatWeight(getMetricWt(p.directInward))}
+                          </div>
+                        </td>
+                        <td className="num-col">
+                          <div className="cell-primary">{formatWeight(exchangePlusM2m)}</div>
+                          <div className="cell-sub">
+                            Exch: {formatWeight(getMetricWt(p.exchangeIn))} • M2M: {formatWeight(getMetricWt(p.metalToMetalIn))}
+                          </div>
+                        </td>
+                        <td className="num-col col-inward">
+                          <div className="cell-primary">{formatWeight(getMetricWt(p.totalBuy))}</div>
+                          <div className="cell-sub">Val: {formatAmount(p.inwardLiveValue)}</div>
+                        </td>
+                        <td className="num-col col-sale">
+                          <div className="cell-primary">{formatWeight(getMetricWt(p.sale))}</div>
+                          <div className="cell-sub">
+                            Retail: {formatWeight(getMetricWt(p.retailSale))} • M2M: {formatWeight(getMetricWt(p.metalToMetalOut))}
+                          </div>
+                        </td>
+                        <td className="num-col">
+                          <span
+                            className={`net-flow-pill ${
+                              netFlowVal > 0 ? 'pos' : netFlowVal < 0 ? 'neg' : 'zero'
+                            }`}
+                          >
+                            {formatWeight(netFlowVal, true)}
+                          </span>
+                        </td>
+                        <td className="num-col col-stock">
+                          <div className="cell-primary">{formatWeight(stockPrimary)}</div>
+                          <div className="cell-sub">
+                            {weightBasis === 'fine' ? 'Net' : 'Fine'}: {formatWeight(stockSecondary)} • {row.stockItemsCount} pcs
+                            {row.girviFineWeight > 0 ? ` • Girvi: ${formatWeight(row.girviFineWeight)}` : ''}
+                            {row.karigarFineWeight > 0 ? ` • Karigar: ${formatWeight(row.karigarFineWeight)}` : ''}
+                          </div>
+                        </td>
+                        <td className="num-col col-value">
+                          <div className="cell-val-strong">{formatAmount(row.stockValue)}</div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* ROW 2 & 3: MAIN SPLIT SECTION (Left: Stock Valuation | Right: Active Girvi + Cash in Draw + Rate Change) */}
       <div className="dashboard-main-split-grid">
@@ -867,7 +1447,7 @@ export const DashboardPage: React.FC = () => {
             <button
               type="button"
               className="btn-link-stock-secondary"
-              onClick={() => navigate('/settings?tab=metal-stock')}
+              onClick={() => navigate('/inventory/metal-inward')}
             >
               <span>+ Add Metal Stock Inward</span>
             </button>
@@ -940,7 +1520,7 @@ export const DashboardPage: React.FC = () => {
                 <button
                   type="button"
                   className="btn-view-master font-mono"
-                  onClick={() => navigate('/masters/metal-rates')}
+                  onClick={() => navigate('/masters/rates')}
                 >
                   <span>Rates Master →</span>
                 </button>
@@ -1054,179 +1634,6 @@ export const DashboardPage: React.FC = () => {
           </div>
         </div>
       </div>
-
-      {/* COLLAPSIBLE TOGGLE FOR EXTENDED PANELS (Master Board Rate Cards & Architecture Verification) */}
-      <div className="extended-panels-toggle-row">
-        <button
-          type="button"
-          className="btn-toggle-extended"
-          onClick={() => setShowExtendedPanels(!showExtendedPanels)}
-        >
-          <span>{showExtendedPanels ? 'Hide Detailed Benchmark Cards & System Health' : 'Show Detailed Benchmark Cards & System Health'}</span>
-          {showExtendedPanels ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-        </button>
-      </div>
-
-      {showExtendedPanels && (
-        <div className="extended-dashboard-section">
-          {/* Extended Board Rate Cards */}
-          <div className="board-rates-grid">
-            {/* Gold 24K */}
-            {hasActiveGold && (
-              <div className="board-rate-card featured-default" onClick={() => handleOpenRateModal(gold24?.metal_id, gold24?.purity_id)}>
-                <div className="default-pill font-mono">
-                  <Sparkles size={12} />
-                  <span>DEFAULT RATE IN INVOICES & PURCHASES (24K GOLD)</span>
-                </div>
-                <div className="card-top">
-                  <span className="metal-badge gold-hallmark">GOLD 24K (FINE BULLION)</span>
-                  <span className="purity-badge font-mono">99.90% Pure Base • 100 Tunch</span>
-                </div>
-                <div className="card-rate-main font-mono highlight">
-                  <span className="currency-symbol">₹</span>
-                  <span className="rate-number">
-                    {gold24?.rate ? gold24.rate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                  </span>
-                  <span className="rate-unit">/ g</span>
-                </div>
-                <div className="card-secondary-rate font-mono">
-                  <span className="label">10 Grams (Tola):</span>
-                  <span className="value">
-                    ₹{gold24?.rate ? (gold24.rate * 10).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                  </span>
-                </div>
-
-                <div className="card-touch-breakdown">
-                  <div className="touch-breakdown-title">
-                    <SlidersHorizontal size={13} />
-                    <span>Auto-Calculated by Touch (टंच) in Invoices:</span>
-                  </div>
-                  <div className="touch-rates-list">
-                    <div className="touch-rate-row">
-                      <span className="touch-name">22K (916 Hallmark) • 91.67% Tunch</span>
-                      <span className="touch-val font-mono">
-                        ₹{gold24?.rate ? (Math.round(gold24.rate * 0.9167 * 100) / 100).toFixed(2) : '0.00'}/g
-                      </span>
-                    </div>
-                    <div className="touch-rate-row">
-                      <span className="touch-name">18K (750 Studded) • 75.00% Tunch</span>
-                      <span className="touch-val font-mono">
-                        ₹{gold24?.rate ? (Math.round(gold24.rate * 0.75 * 100) / 100).toFixed(2) : '0.00'}/g
-                      </span>
-                    </div>
-                    <div className="touch-rate-row">
-                      <span className="touch-name">14K (585) • 58.50% Tunch</span>
-                      <span className="touch-val font-mono">
-                        ₹{gold24?.rate ? (Math.round(gold24.rate * 0.585 * 100) / 100).toFixed(2) : '0.00'}/g
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* Fine Silver 999 */}
-            {hasActiveSilver && (
-              <div className="board-rate-card featured-silver-default" onClick={() => handleOpenRateModal(silver999?.metal_id, silver999?.purity_id)}>
-                <div className="default-pill silver-pill font-mono">
-                  <Sparkles size={12} />
-                  <span>DEFAULT RATE IN INVOICES & PURCHASES (FINE SILVER)</span>
-                </div>
-                <div className="card-top">
-                  <span className="metal-badge silver">FINE SILVER 999 (CHANDI)</span>
-                  <span className="purity-badge font-mono">99.90% Pure Base • 100 Tunch</span>
-                </div>
-                <div className="card-rate-main font-mono">
-                  <span className="currency-symbol">₹</span>
-                  <span className="rate-number" style={{ color: '#0369A1' }}>
-                    {silver999?.rate ? silver999.rate.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                  </span>
-                  <span className="rate-unit">/ g</span>
-                </div>
-                <div className="card-secondary-rate font-mono">
-                  <span className="label">1 Kg (1000g):</span>
-                  <span className="value highlight-silver">
-                    ₹{silver999?.rate ? (silver999.rate * 1000).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '0.00'}
-                  </span>
-                </div>
-
-                <div className="card-touch-breakdown">
-                  <div className="touch-breakdown-title">
-                    <SlidersHorizontal size={13} />
-                    <span>Auto-Calculated by Touch (टंच) in Invoices:</span>
-                  </div>
-                  <div className="touch-rates-list">
-                    <div className="touch-rate-row">
-                      <span className="touch-name">Silver 925 (Sterling) • 92.50% Tunch</span>
-                      <span className="touch-val silver font-mono">
-                        ₹{silver999?.rate ? (Math.round(silver999.rate * 0.925 * 100) / 100).toFixed(2) : '0.00'}/g
-                      </span>
-                    </div>
-                    <div className="touch-rate-row">
-                      <span className="touch-name">Chandi 80 Tunch • 80.00% Tunch</span>
-                      <span className="touch-val silver font-mono">
-                        ₹{silver999?.rate ? (Math.round(silver999.rate * 0.80 * 100) / 100).toFixed(2) : '0.00'}/g
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Part 1 Foundation Verification Panel */}
-          <div className="foundation-status-panel mt-6">
-            <div className="panel-header">
-              <div className="panel-title-group">
-                <ShieldCheck size={20} className="panel-icon gold" />
-                <div>
-                  <h3 className="panel-title font-serif">Architecture & Foundation Health</h3>
-                  <p className="panel-subtitle">Current status of offline database, authentication, and core API</p>
-                </div>
-              </div>
-              <span className="badge badge-success">ALL SYSTEMS NOMINAL</span>
-            </div>
-
-            <div className="foundation-grid">
-              <div className="foundation-item">
-                <div className="item-label">
-                  <Database size={15} />
-                  <span>Database Engine</span>
-                </div>
-                <div className="item-val font-mono">SQLite (better-sqlite3: {health?.database || 'CONNECTED'})</div>
-                <div className="item-sub">WAL Mode • Foreign Keys Enabled</div>
-              </div>
-
-              <div className="foundation-item">
-                <div className="item-label">
-                  <Layers size={15} />
-                  <span>Migration Pipeline</span>
-                </div>
-                <div className="item-val font-mono">schema_migrations: Active</div>
-                <div className="item-sub">All Schema Migrations Applied</div>
-              </div>
-
-              <div className="foundation-item">
-                <div className="item-label">
-                  <TrendingUp size={15} />
-                  <span>Session & Security</span>
-                </div>
-                <div className="item-val font-mono">User: {user?.username} ({user?.role})</div>
-                <div className="item-sub">Bcrypt Hash • Offline JWT Token</div>
-              </div>
-
-              <div className="foundation-item">
-                <div className="item-label">
-                  <Sparkles size={15} />
-                  <span>Transaction Engine</span>
-                </div>
-                <div className="item-val font-mono">Atomic Rollbacks Ready</div>
-                <div className="item-sub">withTransaction() utility verified</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* QUICK RATE UPDATE MODAL */}
       {showRateModal && (
@@ -1416,197 +1823,6 @@ export const DashboardPage: React.FC = () => {
                       <span>Save & Apply Today's Rate</span>
                     </>
                   )}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Password / PIN Modal for Display Mode: On (Live) */}
-      {showUnlockModal && (
-        <div className="modal-backdrop unlock-modal-backdrop" onClick={() => setShowUnlockModal(false)}>
-          <div
-            className={`dashboard-rate-modal unlock-pin-modal ${isShaking ? 'shake-animation' : ''}`}
-            onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: '440px', width: '100%', margin: 'auto' }}
-          >
-            <div className="modal-header" style={{ borderBottomColor: '#FCD34D', background: '#FFFBEB' }}>
-              <div className="modal-title-group" style={{ alignItems: 'center' }}>
-                <div style={{
-                  width: '38px',
-                  height: '38px',
-                  borderRadius: '8px',
-                  background: '#FEF3C7',
-                  border: '1px solid #FCD34D',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  color: '#B45309',
-                  flexShrink: 0
-                }}>
-                  <Lock size={19} />
-                </div>
-                <div>
-                  <h3 className="modal-title" style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: '#111827' }}>
-                    Unlock Live Figures
-                  </h3>
-                  <p className="modal-subtitle" style={{ fontSize: '0.74rem', color: '#6B7280' }}>
-                    Display Mode: On (Live) • Password Protected
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setShowUnlockModal(false)}
-                title="Close (Esc)"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <form onSubmit={handleUnlockSubmit} className="rate-modal-form unlock-modal-body" style={{ padding: '1.25rem 1.5rem' }}>
-              <div>
-                <p style={{ fontSize: '0.82rem', color: '#4B5563', margin: '0 0 1rem 0', lineHeight: 1.45 }}>
-                  Enter counter password to reveal real-time sales, net revenue, cash-in-hand, and metal balances.
-                </p>
-
-                <div className="form-group">
-                  <label className="form-label" style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#374151', marginBottom: '6px' }}>
-                    Password / PIN <span style={{ color: '#EF4444' }}>*</span>
-                  </label>
-                  <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
-                    <input
-                      ref={pinInputRef}
-                      type={showPinText ? 'text' : 'password'}
-                      value={unlockPin}
-                      onChange={(e) => {
-                        setUnlockPin(e.target.value);
-                        if (unlockError) setUnlockError(null);
-                      }}
-                      placeholder="Enter Display Mode PIN"
-                      className="form-control font-mono"
-                      autoFocus
-                      style={{
-                        width: '100%',
-                        padding: '0.65rem 2.5rem 0.65rem 1rem',
-                        fontSize: '1.15rem',
-                        letterSpacing: showPinText ? 'normal' : '0.22em',
-                        textAlign: 'center',
-                        border: '1.5px solid',
-                        borderColor: unlockError ? '#EF4444' : '#D1D5DB',
-                        borderRadius: '8px',
-                        outline: 'none',
-                        boxShadow: unlockError ? '0 0 0 2px rgba(239, 68, 68, 0.2)' : '0 1px 2px 0 rgba(0, 0, 0, 0.05)',
-                        background: '#FFFFFF',
-                        color: '#111827'
-                      }}
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowPinText(!showPinText)}
-                      style={{
-                        position: 'absolute',
-                        right: '10px',
-                        background: 'none',
-                        border: 'none',
-                        cursor: 'pointer',
-                        color: '#6B7280',
-                        display: 'flex',
-                        alignItems: 'center',
-                        padding: '4px',
-                      }}
-                      title={showPinText ? 'Hide password' : 'Show password'}
-                    >
-                      {showPinText ? <EyeOff size={16} /> : <Eye size={16} />}
-                    </button>
-                  </div>
-
-                  {unlockError && (
-                    <div style={{
-                      marginTop: '8px',
-                      padding: '6px 10px',
-                      background: '#FEF2F2',
-                      border: '1px solid #FECACA',
-                      borderRadius: '6px',
-                      color: '#B91C1C',
-                      fontSize: '0.78rem',
-                      fontWeight: 600,
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px'
-                    }}>
-                      <X size={14} />
-                      <span>{unlockError}</span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Quick Hint / Fill for Testing */}
-                <div style={{
-                  marginTop: '12px',
-                  padding: '8px 12px',
-                  background: '#F8FAFC',
-                  border: '1px solid #E2E8F0',
-                  borderRadius: '6px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  fontSize: '0.75rem',
-                  color: '#64748B'
-                }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <KeyRound size={13} style={{ color: '#D97706' }} />
-                    <span>PIN: <strong>1234</strong></span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUnlockPin('1234');
-                      if (unlockError) setUnlockError(null);
-                    }}
-                    style={{
-                      background: '#EEF2FF',
-                      color: '#4338CA',
-                      border: '1px solid #C7D2FE',
-                      borderRadius: '4px',
-                      padding: '2px 8px',
-                      fontSize: '0.72rem',
-                      fontWeight: 600,
-                      cursor: 'pointer'
-                    }}
-                  >
-                    Auto Fill (1234)
-                  </button>
-                </div>
-              </div>
-
-              <div className="modal-actions" style={{ marginTop: '0.5rem', paddingTop: '1rem', borderTop: '1px solid #E5E7EB' }}>
-                <button
-                  type="button"
-                  className="btn-cancel"
-                  onClick={() => setShowUnlockModal(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={isVerifyingPin}
-                  className="btn-save-rate font-mono"
-                  style={{
-                    background: 'linear-gradient(135deg, #059669 0%, #10B981 100%)',
-                    borderColor: '#047857',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    boxShadow: '0 2px 4px rgba(16, 185, 129, 0.2)',
-                    opacity: isVerifyingPin ? 0.7 : 1,
-                    cursor: isVerifyingPin ? 'wait' : 'pointer'
-                  }}
-                >
-                  <Unlock size={15} />
-                  <span>{isVerifyingPin ? 'Verifying...' : 'Unlock Live Figures'}</span>
                 </button>
               </div>
             </form>

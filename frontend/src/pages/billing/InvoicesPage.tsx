@@ -8,6 +8,14 @@ import {
   formatMetalRate,
   formatCurrency,
 } from '../../utils/precision';
+import { ExportButtons } from '../../components/ExportButtons';
+import {
+  exportToExcelCsv,
+  exportToPdf,
+  exportSalesInvoiceToExcel,
+  printCurrentBillAsPdf,
+  UniversalExportOptions,
+} from '../../utils/universalExport';
 import {
   Receipt,
   Search,
@@ -143,6 +151,70 @@ export const InvoicesPage: React.FC = () => {
     window.print();
   };
 
+  const buildRegisterExportOpts = (): UniversalExportOptions => {
+    const totalTaxable = invoices.reduce((s, inv) => s + Number(inv.taxable_amount || 0), 0);
+    const totalGst = invoices.reduce((s, inv) => s + Number(inv.gst_amount || 0), 0);
+    const totalExch = invoices.reduce((s, inv) => s + Number(inv.exchange_amount || 0), 0);
+    const totalNet = invoices.reduce((s, inv) => s + Number(inv.net_payable ?? inv.grand_total ?? 0), 0);
+    const totalPaid = invoices.reduce((s, inv) => s + Number(inv.amount_paid || 0), 0);
+    const totalBal = invoices.reduce((s, inv) => s + Number(inv.balance_amount || 0), 0);
+    return {
+      title: 'Sales Invoices Register',
+      subtitle: `Showing ${invoices.length} of ${total} invoices${statusFilter !== 'ALL' ? ` | Status: ${statusFilter}` : ''}${fromDate || toDate ? ` | Period: ${fromDate || 'Start'} to ${toDate || 'Today'}` : ''}`,
+      fileName: 'Sales_Invoices_Register',
+      shopName: shopProfile?.name || 'Jewel Suite Store',
+      landscape: true,
+      summary: [
+        { label: 'Bills', value: invoices.length },
+        { label: 'Taxable (₹)', value: totalTaxable.toFixed(2) },
+        { label: 'GST (₹)', value: totalGst.toFixed(2) },
+        { label: 'Exchange (₹)', value: totalExch.toFixed(2) },
+        { label: 'Net Payable (₹)', value: totalNet.toFixed(2) },
+        { label: 'Paid (₹)', value: totalPaid.toFixed(2) },
+        { label: 'Balance (₹)', value: totalBal.toFixed(2) },
+      ],
+      columns: [
+        { header: 'Invoice #' },
+        { header: 'Date' },
+        { header: 'Customer' },
+        { header: 'Type' },
+        { header: 'Taxable (₹)', align: 'right' },
+        { header: 'GST (₹)', align: 'right' },
+        { header: 'Exchange (₹)', align: 'right' },
+        { header: 'Net Payable (₹)', align: 'right' },
+        { header: 'Paid (₹)', align: 'right' },
+        { header: 'Balance (₹)', align: 'right' },
+        { header: 'Status' },
+      ],
+      rows: invoices.map((inv) => [
+        inv.invoice_number,
+        inv.invoice_date,
+        inv.customer_name || '-',
+        inv.customer_type || 'RETAIL',
+        Number(inv.taxable_amount || 0).toFixed(2),
+        Number(inv.gst_amount || 0).toFixed(2),
+        Number(inv.exchange_amount || 0).toFixed(2),
+        Number(inv.net_payable ?? inv.grand_total ?? 0).toFixed(2),
+        Number(inv.amount_paid || 0).toFixed(2),
+        Number(inv.balance_amount || 0).toFixed(2),
+        inv.status,
+      ]),
+      totalsRow: [
+        'TOTAL',
+        '',
+        `${invoices.length} Bills`,
+        '',
+        totalTaxable.toFixed(2),
+        totalGst.toFixed(2),
+        totalExch.toFixed(2),
+        totalNet.toFixed(2),
+        totalPaid.toFixed(2),
+        totalBal.toFixed(2),
+        '',
+      ],
+    };
+  };
+
   return (
     <div className="invoices-page-container">
       {/* Toast Notification */}
@@ -177,6 +249,12 @@ export const InvoicesPage: React.FC = () => {
             <RefreshCw size={15} className={isLoading ? 'spin' : ''} />
             <span>Refresh</span>
           </button>
+
+          <ExportButtons
+            onExportPdf={() => exportToPdf(buildRegisterExportOpts())}
+            onExportExcel={() => exportToExcelCsv(buildRegisterExportOpts())}
+            disabled={invoices.length === 0}
+          />
 
           <button
             type="button"
@@ -331,8 +409,16 @@ export const InvoicesPage: React.FC = () => {
                       {Number(inv.exchange_amount || 0) > 0 ? `-${formatCurrency(inv.exchange_amount)}` : '-'}
                     </td>
                     <td className="font-mono text-right font-bold text-main">
-                      {inv.customer_type === 'WHOLESALE' || (Number(inv.grand_total) === 0 && Number(inv.taxable_amount) === 0) ? (
+                      {inv.customer_type === 'WHOLESALE' || (Number(inv.grand_total) === 0 && Number(inv.taxable_amount) === 0 && Number(inv.net_payable || 0) === 0) ? (
                         <span className="badge-fine-wt">Fine-to-Fine</span>
+                      ) : Number(inv.net_payable || 0) < 0 ? (
+                        <span className="text-sky-400" title="Net Payable to Customer (Excess Exchange)">
+                          {formatCurrency(inv.net_payable)}
+                        </span>
+                      ) : Number(inv.rate_cut_adjustment || 0) !== 0 ? (
+                        <span title={`Grand Total: ${formatCurrency(inv.grand_total)} • Net Payable after Exchange & Rate-Cut`}>
+                          {formatCurrency(inv.net_payable)}
+                        </span>
                       ) : (
                         formatCurrency(inv.grand_total)
                       )}
@@ -341,8 +427,19 @@ export const InvoicesPage: React.FC = () => {
                       {inv.customer_type === 'WHOLESALE' && Number(inv.amount_paid) === 0 ? '-' : formatCurrency(inv.amount_paid)}
                     </td>
                     <td className="font-mono text-right">
-                      {inv.customer_type === 'WHOLESALE' && Number(inv.balance_amount) === 0 ? (
+                      {inv.customer_type === 'WHOLESALE' && Number(inv.balance_amount) === 0 && Number(inv.net_payable || 0) === 0 ? (
                         <span className="badge-fine-wt">Fine Basis</span>
+                      ) : Number(inv.net_payable || 0) < 0 ? (
+                        (() => {
+                          const remRefund = Math.max(0, Math.abs(Number(inv.net_payable)) - Number(inv.amount_paid || 0));
+                          return remRefund > 0.01 ? (
+                            <span className="text-sky-400 font-bold" title="Shop owes customer (Excess Exchange Refund Pending)">
+                              -{formatCurrency(remRefund)} (JAMA)
+                            </span>
+                          ) : (
+                            <span className="text-emerald-400 font-bold">₹0.00</span>
+                          );
+                        })()
                       ) : Number(inv.balance_amount || 0) > 0 ? (
                         <span className="text-rose-400 font-bold">
                           {formatCurrency(inv.balance_amount)}
@@ -460,6 +557,12 @@ export const InvoicesPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <ExportButtons
+                    onExportPdf={() => printCurrentBillAsPdf(selectedInvoice.invoice_number || 'Invoice')}
+                    onExportExcel={() => exportSalesInvoiceToExcel(selectedInvoice, shopProfile)}
+                    pdfLabel="Export PDF"
+                    excelLabel="Export Excel"
+                  />
                   <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
                     <Printer size={15} />
                     <span>Print Bill</span>
@@ -471,26 +574,28 @@ export const InvoicesPage: React.FC = () => {
               </div>
 
               <div className="printable-tax-invoice">
-                {/* Shop Header Letterhead */}
-                <div className="tax-invoice-shop-header">
-                  <h1 className="tax-invoice-shop-title">
-                    {shopProfile?.name || 'JEWEL SUITE DEMO STORE'}
-                  </h1>
-                  {shopProfile?.legal_name &&
-                    shopProfile.legal_name.trim().toLowerCase() !== (shopProfile?.name || '').trim().toLowerCase() && (
-                      <p className="tax-invoice-shop-subtitle">{shopProfile.legal_name}</p>
-                    )}
-                  <p className="tax-invoice-shop-address">
-                    {shopProfile?.address ? `${shopProfile.address}, ` : ''}
-                    {shopProfile?.city ? `${shopProfile.city}, ` : ''}
-                    {shopProfile?.state || 'Maharashtra'} - {shopProfile?.pincode || '400001'}
-                  </p>
-                  <div className="tax-invoice-shop-tax-bar">
-                    <span>Phone: <strong>{shopProfile?.phone || '+91 98765 43210'}</strong></span>
-                    <span>GSTIN: <strong>{shopProfile?.gstin || '27AAAAA0000A1Z5'}</strong></span>
-                    {shopProfile?.pan && <span>PAN: <strong>{shopProfile.pan}</strong></span>}
+                {/* Shop Header Letterhead — shown ONLY when GST is applied */}
+                {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) && (
+                  <div className="tax-invoice-shop-header">
+                    <h1 className="tax-invoice-shop-title">
+                      {shopProfile?.name || 'JEWEL SUITE STORE'}
+                    </h1>
+                    {shopProfile?.legal_name &&
+                      shopProfile.legal_name.trim().toLowerCase() !== (shopProfile?.name || '').trim().toLowerCase() && (
+                        <p className="tax-invoice-shop-subtitle">{shopProfile.legal_name}</p>
+                      )}
+                    <p className="tax-invoice-shop-address">
+                      {shopProfile?.address ? `${shopProfile.address}, ` : ''}
+                      {shopProfile?.city ? `${shopProfile.city}, ` : ''}
+                      {shopProfile?.state || 'Maharashtra'} - {shopProfile?.pincode || '400001'}
+                    </p>
+                    <div className="tax-invoice-shop-tax-bar">
+                      <span>Phone: <strong>{shopProfile?.phone || '+91 98765 43210'}</strong></span>
+                      <span>GSTIN: <strong>{shopProfile?.gstin || '27AAAAA0000A1Z5'}</strong></span>
+                      {shopProfile?.pan && <span>PAN: <strong>{shopProfile.pan}</strong></span>}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Metadata Grid (Customer & Invoice Info) */}
                 <div className="tax-invoice-meta-grid">
@@ -512,18 +617,24 @@ export const InvoicesPage: React.FC = () => {
                         {selectedInvoice.customer_address || 'Counter Sale / In-Store'}
                       </span>
                     </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Place of Supply:</span>
-                      <span className="meta-info-val">
-                        {shopProfile?.state || 'Maharashtra'} (State Code: 27)
-                      </span>
-                    </div>
+                    {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) && (
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Place of Supply:</span>
+                        <span className="meta-info-val">
+                          {shopProfile?.state || 'Maharashtra'} (State Code: 27)
+                        </span>
+                      </div>
+                    )}
                   </div>
 
                   {/* Right: Invoice Info */}
                   <div className="invoice-meta-card">
                     <div className="invoice-meta-header">
-                      {isWholesaleModal ? 'WHOLESALE MEMO DETAILS' : 'TAX INVOICE DETAILS'}
+                      {isWholesaleModal
+                        ? 'WHOLESALE MEMO DETAILS'
+                        : (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0)
+                        ? 'TAX INVOICE DETAILS'
+                        : 'BILL DETAILS'}
                     </div>
                     <div className="meta-info-row">
                       <span className="meta-info-label">Invoice Number:</span>
@@ -546,13 +657,23 @@ export const InvoicesPage: React.FC = () => {
                     <div className="meta-info-row">
                       <span className="meta-info-label">Payment Status:</span>
                       <span className="meta-info-val font-semibold">
-                        {Number(selectedInvoice.balance_amount || 0) <= 0 ? (
-                          <span className="text-emerald-700">● PAID IN FULL</span>
-                        ) : Number(selectedInvoice.amount_paid || 0) > 0 ? (
-                          <span className="text-amber-700">● PARTIALLY PAID</span>
-                        ) : (
-                          <span className="text-rose-700">● UNPAID / BALANCE DUE</span>
-                        )}
+                        {(() => {
+                          const netPay = Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0);
+                          const amtPaid = Number(selectedInvoice.amount_paid || 0);
+                          if (netPay < 0) {
+                            const remRefund = Math.max(0, Math.abs(netPay) - amtPaid);
+                            if (remRefund <= 0.01) return <span className="text-emerald-700">● REFUNDED IN FULL</span>;
+                            if (amtPaid > 0) return <span className="text-amber-700">● PARTIALLY REFUNDED</span>;
+                            return <span className="text-sky-700">● REFUND PAYABLE (SHOP OWES)</span>;
+                          }
+                          if (Number(selectedInvoice.balance_amount || 0) <= 0) {
+                            return <span className="text-emerald-700">● PAID IN FULL</span>;
+                          }
+                          if (amtPaid > 0) {
+                            return <span className="text-amber-700">● PARTIALLY PAID</span>;
+                          }
+                          return <span className="text-rose-700">● UNPAID / BALANCE DUE</span>;
+                        })()}
                       </span>
                     </div>
                   </div>
@@ -567,7 +688,7 @@ export const InvoicesPage: React.FC = () => {
                   const hasBadlaWaste = (invoiceColumns.show_badla || invoiceColumns.show_wastage) && (selectedInvoice.items || []).some(
                     (it) => Number(it.badla_percent || 0) !== 0 || Number(it.wastage_percent || 0) !== 0
                   );
-                  const printLeadColSpan = 1 + (showPrintTagCol ? 1 : 0) + 1 + 1; // # + (Tag) + Desc + Purity
+                  const printLeadColSpan = 1 + (showPrintTagCol ? 1 : 0) + 1; // # + (Tag) + Desc
 
                   return (
                     <div className="print-table-wrapper">
@@ -577,13 +698,12 @@ export const InvoicesPage: React.FC = () => {
                             <th style={{ width: '28px', textAlign: 'center' }}>#</th>
                             {showPrintTagCol && <th>Tag #</th>}
                             <th>Item Description</th>
-                            <th>Purity</th>
                             <th className="text-right">Gross (g)</th>
                             {invoiceColumns.show_less_weight && <th className="text-right">Less (g)</th>}
                             {invoiceColumns.show_net_weight && <th className="text-right">Net (g)</th>}
                             {invoiceColumns.show_tunch && <th className="text-right">Tunch %</th>}
                             {invoiceColumns.show_fine_weight && <th className="text-right">Fine Wt</th>}
-                            {hasBadlaWaste && <th className="text-right">Badla/Waste</th>}
+                            {hasBadlaWaste && <th className="text-right">Badla / Waste %</th>}
                             {!isWholesaleModal && <th className="text-right">Rate (₹/g)</th>}
                             {invoiceColumns.show_making_charge && <th className="text-right">{isWholesaleModal ? 'Labour (₹)' : 'Making (₹)'}</th>}
                             {!isWholesaleModal && <th className="text-right">Total (₹)</th>}
@@ -602,7 +722,6 @@ export const InvoicesPage: React.FC = () => {
                             const badlaWeight = (pureFine * badlaPercent) / 100;
                             const wasteWeight = (net * wastagePercent) / 100;
                             const calculatedAddition = badlaWeight + wasteWeight;
-                            const totalAdditionPercent = wastagePercent + badlaPercent;
                             const wastageWeight = Number(it.wastage_weight ?? (calculatedAddition !== 0 ? calculatedAddition : 0));
                             const billableFine = Number(it.billable_weight ?? (calculatedAddition !== 0 ? Math.max(0, pureFine + wastageWeight) : pureFine));
                             const makingCharge = Number(it.making_charge ?? it.making_charges ?? 0);
@@ -618,9 +737,6 @@ export const InvoicesPage: React.FC = () => {
                                   {it.metal_name && (
                                     <div className="text-[10px] text-muted">{it.metal_name}</div>
                                   )}
-                                </td>
-                                <td className="whitespace-nowrap">
-                                  <div>{it.purity_name || '22K (916)'}</div>
                                   {it.huid && (
                                     <div className="text-[10px] text-muted font-mono">HUID: {it.huid}</div>
                                   )}
@@ -636,13 +752,10 @@ export const InvoicesPage: React.FC = () => {
                                 )}
                                 {hasBadlaWaste && (
                                   <td className="text-right font-mono text-xs whitespace-nowrap">
-                                    {totalAdditionPercent !== 0 ? (
-                                      <div>
-                                        <div>{wastageWeight > 0 ? '+' : ''}{formatWeight(wastageWeight, 3)}g</div>
-                                        <div className="text-[10px] text-muted">
-                                          {badlaPercent !== 0 && <span>B:{badlaPercent > 0 ? '+' : ''}{badlaPercent}% </span>}
-                                          {wastagePercent !== 0 && <span>W:{wastagePercent > 0 ? '+' : ''}{wastagePercent}%</span>}
-                                        </div>
+                                    {badlaPercent !== 0 || wastagePercent !== 0 ? (
+                                      <div className="font-semibold">
+                                        {badlaPercent !== 0 && <div>B: {badlaPercent > 0 ? '+' : ''}{badlaPercent}%</div>}
+                                        {wastagePercent !== 0 && <div>W: {wastagePercent > 0 ? '+' : ''}{wastagePercent}%</div>}
                                       </div>
                                     ) : (
                                       <span className="text-muted">-</span>
@@ -779,7 +892,7 @@ export const InvoicesPage: React.FC = () => {
                               <th style={{ width: '30px', textAlign: 'center' }}>#</th>
                               {showPrintExchTagCol && <th>Tag #</th>}
                               <th>Old Scrap Item</th>
-                              <th>Metal & Purity</th>
+                              <th>Metal</th>
                               <th className="text-right">Gross (g)</th>
                               {invoiceColumns.show_less_weight && <th className="text-right">Less (g)</th>}
                               {invoiceColumns.show_net_weight && <th className="text-right">Net (g)</th>}
@@ -796,7 +909,7 @@ export const InvoicesPage: React.FC = () => {
                                 <td style={{ textAlign: 'center' }} className="font-mono">{exIdx + 1}</td>
                                 {showPrintExchTagCol && <td className="font-mono text-xs">{exIt.tag_no || '-'}</td>}
                                 <td className="font-semibold">{exIt.item_name || 'Customer Scrap'}</td>
-                                <td>{exIt.metal_name || 'Gold'} {exIt.purity_name || ''}</td>
+                                <td>{exIt.metal_name || 'Gold'}</td>
                                 <td className="text-right font-mono">{formatWeight(exIt.gross_weight, 3)}</td>
                                 {invoiceColumns.show_less_weight && <td className="text-right font-mono text-muted">{formatWeight(exIt.less_weight, 3)}</td>}
                                 {invoiceColumns.show_net_weight && <td className="text-right font-mono font-bold">{formatWeight(exIt.net_weight, 3)}</td>}
@@ -902,8 +1015,14 @@ export const InvoicesPage: React.FC = () => {
                         <span>Customer Signature</span>
                       </div>
                       <div className="sign-box">
-                        <span>For {shopProfile?.name || 'JEWEL SUITE STORE'}</span>
-                        <span className="text-[10px] text-muted">(Authorized Signatory)</span>
+                        {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) ? (
+                          <>
+                            <span>For {shopProfile?.name || 'JEWEL SUITE STORE'}</span>
+                            <span className="text-[10px] text-muted">(Authorized Signatory)</span>
+                          </>
+                        ) : (
+                          <span>Authorized Signatory</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1046,6 +1165,17 @@ export const InvoicesPage: React.FC = () => {
                         const goldSaleA = goldItems.reduce((acc: number, it: any) => acc + Number(it.item_amount ?? it.item_total ?? 0), 0);
                         const goldRetA = exchGold.reduce((acc: number, ex: any) => acc + Number(ex.exchange_value ?? 0), 0);
                         const goldBalA = goldSaleA - goldRetA;
+                        const goldSaleMetalA = goldItems.reduce((acc: number, it: any) => {
+                          const r = Number(it.rate_per_gram ?? it.metal_rate ?? 0);
+                          const bw = Number(it.billable_weight ?? it.fine_weight ?? 0);
+                          return acc + Number(it.metal_value ?? (bw * r));
+                        }, 0);
+                        const savedGoldCutRate = Number(selectedInvoice.gold_rate_cut_rate || 0);
+                        const savedGoldCutWt = Number(selectedInvoice.gold_rate_cut_weight || 0);
+                        const savedGoldCutAmt = Number(selectedInvoice.gold_rate_cut_amount || 0);
+                        const goldDiffMetalA = savedGoldCutRate > 0 ? savedGoldCutAmt : (goldSaleMetalA - goldRetA);
+                        const goldDiffRate = savedGoldCutRate > 0 ? savedGoldCutRate : (Math.abs(goldBalF) > 0.0005 ? Math.abs(goldDiffMetalA / goldBalF) : 0);
+                        const goldCutDispWt = savedGoldCutRate > 0 && Math.abs(savedGoldCutWt) > 0.0005 ? savedGoldCutWt : goldBalF;
 
                         const silverSaleF = calcFine(silverItems);
                         const silverRetF = calcFine(exchSilver);
@@ -1054,24 +1184,57 @@ export const InvoicesPage: React.FC = () => {
                         const silverSaleA = silverItems.reduce((acc: number, it: any) => acc + Number(it.item_amount ?? it.item_total ?? 0), 0);
                         const silverRetA = exchSilver.reduce((acc: number, ex: any) => acc + Number(ex.exchange_value ?? 0), 0);
                         const silverBalA = silverSaleA - silverRetA;
+                        const silverSaleMetalA = silverItems.reduce((acc: number, it: any) => {
+                          const r = Number(it.rate_per_gram ?? it.metal_rate ?? 0);
+                          const bw = Number(it.billable_weight ?? it.fine_weight ?? 0);
+                          return acc + Number(it.metal_value ?? (bw * r));
+                        }, 0);
+                        const savedSilverCutRate = Number(selectedInvoice.silver_rate_cut_rate || 0);
+                        const savedSilverCutWt = Number(selectedInvoice.silver_rate_cut_weight || 0);
+                        const savedSilverCutAmt = Number(selectedInvoice.silver_rate_cut_amount || 0);
+                        const silverDiffMetalA = savedSilverCutRate > 0 ? savedSilverCutAmt : (silverSaleMetalA - silverRetA);
+                        const silverDiffRate = savedSilverCutRate > 0 ? savedSilverCutRate : (Math.abs(silverBalF) > 0.0005 ? Math.abs(silverDiffMetalA / silverBalF) : 0);
+                        const silverCutDispWt = savedSilverCutRate > 0 && Math.abs(savedSilverCutWt) > 0.0005 ? savedSilverCutWt : silverBalF;
 
                         return (
-                          <div className="print-metal-tally-box mb-2">
+                          <div className="print-metal-tally-box mb-2" style={{ padding: '6px 8px', border: '1px solid #e2e8f0', borderRadius: '6px', background: '#fffbeb' }}>
                             <div className="font-bold text-[10px] uppercase tracking-wider text-slate-700 pb-0.5 border-b mb-1">
-                              Net Metal & Return Balance
+                              Net Metal Difference & Rate Cut (भाव कटौती)
                             </div>
                             {hasGold && (
                               <div className="text-2xs font-mono leading-tight py-0.5">
-                                <strong>🟡 Gold Fine:</strong> {formatFineWeight(goldSaleF, 4)}g (−) Return Fine: {formatFineWeight(goldRetF, 4)}g (=) <strong>Bal Fine: {formatFineWeight(goldBalF, 4)}g</strong>
-                                <br />
-                                <span className="text-muted">↳ Gold Amt: {formatCurrency(goldSaleA)} (−) Return Amt: {formatCurrency(goldRetA)} (=) <strong>Bal Amt: {formatCurrency(goldBalA)}</strong></span>
+                                <strong>🟡 Gold Fine Diff:</strong> {formatFineWeight(goldSaleF, 4)}g − {formatFineWeight(goldRetF, 4)}g = <strong>{formatFineWeight(goldBalF, 4)}g</strong>
+                                {(savedGoldCutRate > 0 || goldRetF > 0) && Math.abs(goldCutDispWt) > 0.0005 && goldDiffRate > 0 ? (
+                                  <>
+                                    <br />
+                                    <span className="text-amber-900 font-semibold">
+                                      ↳ Rate Cut on Diff: {formatFineWeight(goldCutDispWt, 4)}g @ ₹{formatMetalRate(goldDiffRate)}/g = <strong>{formatCurrency(goldDiffMetalA)}</strong>
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <br />
+                                    <span className="text-muted">↳ Gold Amt: {formatCurrency(goldSaleA)} − {formatCurrency(goldRetA)} = <strong>{formatCurrency(goldBalA)}</strong></span>
+                                  </>
+                                )}
                               </div>
                             )}
                             {hasSilver && (
                               <div className="text-2xs font-mono leading-tight py-0.5 mt-1 border-t border-dashed">
-                                <strong>⚪ Silver Fine:</strong> {formatFineWeight(silverSaleF, 4)}g (−) Return Fine: {formatFineWeight(silverRetF, 4)}g (=) <strong>Bal Fine: {formatFineWeight(silverBalF, 4)}g</strong>
-                                <br />
-                                <span className="text-muted">↳ Silver Amt: {formatCurrency(silverSaleA)} (−) Return Amt: {formatCurrency(silverRetA)} (=) <strong>Bal Amt: {formatCurrency(silverBalA)}</strong></span>
+                                <strong>⚪ Silver Fine Diff:</strong> {formatFineWeight(silverSaleF, 4)}g − {formatFineWeight(silverRetF, 4)}g = <strong>{formatFineWeight(silverBalF, 4)}g</strong>
+                                {(savedSilverCutRate > 0 || silverRetF > 0) && Math.abs(silverCutDispWt) > 0.0005 && silverDiffRate > 0 ? (
+                                  <>
+                                    <br />
+                                    <span className="text-slate-700 font-semibold">
+                                      ↳ Rate Cut on Diff: {formatFineWeight(silverCutDispWt, 4)}g @ ₹{formatMetalRate(silverDiffRate)}/g = <strong>{formatCurrency(silverDiffMetalA)}</strong>
+                                    </span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <br />
+                                    <span className="text-muted">↳ Silver Amt: {formatCurrency(silverSaleA)} − {formatCurrency(silverRetA)} = <strong>{formatCurrency(silverBalA)}</strong></span>
+                                  </>
+                                )}
                               </div>
                             )}
                           </div>
@@ -1114,6 +1277,23 @@ export const InvoicesPage: React.FC = () => {
                         </div>
                       )}
 
+                      {Math.abs(Number(selectedInvoice.rate_cut_adjustment || 0)) > 0.005 && (
+                        <div className="ledger-row highlight text-amber-800">
+                          <span>
+                            Rate-Cut Diff Adjustment
+                            {Number(selectedInvoice.gold_rate_cut_rate || 0) > 0
+                              ? ` (${formatFineWeight(selectedInvoice.gold_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(selectedInvoice.gold_rate_cut_rate)}/g)`
+                              : Number(selectedInvoice.silver_rate_cut_rate || 0) > 0
+                              ? ` (${formatFineWeight(selectedInvoice.silver_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(selectedInvoice.silver_rate_cut_rate)}/g)`
+                              : ''}:
+                          </span>
+                          <span className="font-mono font-semibold">
+                            {Number(selectedInvoice.rate_cut_adjustment || 0) > 0 ? '+' : ''}
+                            {formatCurrency(selectedInvoice.rate_cut_adjustment)}
+                          </span>
+                        </div>
+                      )}
+
                       {Number(selectedInvoice.round_off || 0) !== 0 && (
                         <div className="ledger-row text-xs text-muted">
                           <span>Round Off:</span>
@@ -1121,37 +1301,50 @@ export const InvoicesPage: React.FC = () => {
                         </div>
                       )}
 
-                      <div className="ledger-row grand-total">
-                        <span>Net Amount Payable:</span>
-                        <span className="font-mono">{formatCurrency(selectedInvoice.net_payable || selectedInvoice.grand_total)}</span>
-                      </div>
+                      {(() => {
+                        const netPay = Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0);
+                        const amtPaid = Number(selectedInvoice.amount_paid || 0);
+                        const isRefund = netPay < 0;
+                        const remRefund = isRefund ? Math.max(0, Math.abs(netPay) - amtPaid) : 0;
+                        const remDue = !isRefund ? Number(selectedInvoice.balance_amount || 0) : 0;
+                        return (
+                          <>
+                            <div className="ledger-row grand-total">
+                              <span>{isRefund ? 'Net Payable TO Customer (Excess Exchange):' : 'Net Amount Payable:'}</span>
+                              <span className="font-mono">{formatCurrency(netPay)}</span>
+                            </div>
 
-                      <div className="ledger-row highlight text-emerald-700">
-                        <span>Total Amount Received:</span>
-                        <span className="font-mono">{formatCurrency(selectedInvoice.amount_paid)}</span>
-                      </div>
+                            <div className="ledger-row highlight text-emerald-700">
+                              <span>{isRefund ? 'Refund Paid to Customer:' : 'Total Amount Received:'}</span>
+                              <span className="font-mono">{formatCurrency(amtPaid)}</span>
+                            </div>
 
-                      <div className="ledger-row balance">
-                        <span>Balance Remaining:</span>
-                        <span
-                          className={`font-mono ${
-                            Number(selectedInvoice.balance_amount || 0) > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700'
-                          }`}
-                        >
-                          {Number(selectedInvoice.balance_amount || 0) > 0
-                            ? formatCurrency(selectedInvoice.balance_amount)
-                            : '₹0.00 (PAID)'}
-                        </span>
-                      </div>
+                            <div className="ledger-row balance">
+                              <span>{isRefund ? 'Remaining Refund Payable to Customer:' : 'Balance Remaining:'}</span>
+                              <span
+                                className={`font-mono ${
+                                  (isRefund ? remRefund : remDue) > 0 ? 'text-rose-700 font-bold' : 'text-emerald-700'
+                                }`}
+                              >
+                                {isRefund
+                                  ? remRefund > 0
+                                    ? `${formatCurrency(remRefund)} (SHOP OWES / JAMA)`
+                                    : '₹0.00 (REFUNDED)'
+                                  : remDue > 0
+                                    ? formatCurrency(remDue)
+                                    : '₹0.00 (PAID)'}
+                              </span>
+                            </div>
 
-                      {Number(selectedInvoice.amount_paid || 0) > Number(selectedInvoice.net_payable || selectedInvoice.grand_total || 0) && (
-                        <div className="ledger-row text-xs text-emerald-600 font-semibold pt-1 border-t">
-                          <span>Change Returned to Customer:</span>
-                          <span className="font-mono">
-                            {formatCurrency(Number(selectedInvoice.amount_paid) - Number(selectedInvoice.net_payable || selectedInvoice.grand_total))}
-                          </span>
-                        </div>
-                      )}
+                            {!isRefund && amtPaid > netPay && (
+                              <div className="ledger-row text-xs text-emerald-600 font-semibold pt-1 border-t">
+                                <span>Change Returned to Customer:</span>
+                                <span className="font-mono">{formatCurrency(amtPaid - netPay)}</span>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>

@@ -11,6 +11,8 @@ import {
   X,
   RefreshCw,
 } from 'lucide-react';
+import { ExportButtons } from '../../components/ExportButtons';
+import { exportToExcelCsv, exportToPdf } from '../../utils/universalExport';
 import '../../styles/masters.css';
 
 export const ProductsPage: React.FC = () => {
@@ -141,6 +143,51 @@ export const ProductsPage: React.FC = () => {
           <p>Product templates and designs (Stock tag numbers and weights are tracked separately in Inventory)</p>
         </div>
         <div className="master-header-actions">
+          <ExportButtons
+            onExportPdf={() =>
+              exportToPdf({
+                title: 'Products Master Catalogue',
+                subtitle: `Total Products Shown: ${products.length}`,
+                fileName: 'Products_Catalogue',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Product Name' },
+                  { header: 'Category' },
+                  { header: 'Default Metal' },
+                  { header: 'Default Unit' },
+                ],
+                rows: products.map((p: any) => [
+                  p.product_code || '-',
+                  p.name || '-',
+                  p.category_name || '-',
+                  p.default_metal || '-',
+                  p.default_unit || 'g',
+                ]),
+              })
+            }
+            onExportExcel={() =>
+              exportToExcelCsv({
+                title: 'Products Master Catalogue',
+                subtitle: `Total Products Shown: ${products.length}`,
+                fileName: 'Products_Catalogue',
+                columns: [
+                  { header: 'Code' },
+                  { header: 'Product Name' },
+                  { header: 'Category' },
+                  { header: 'Default Metal' },
+                  { header: 'Default Unit' },
+                ],
+                rows: products.map((p: any) => [
+                  p.product_code || '-',
+                  p.name || '-',
+                  p.category_name || '-',
+                  p.default_metal || '-',
+                  p.default_unit || 'g',
+                ]),
+              })
+            }
+            disabled={products.length === 0}
+          />
           <button type="button" className="btn-secondary" onClick={() => fetchProducts()}>
             <RefreshCw size={14} className={isLoading ? 'animate-spin' : ''} />
             <span>Refresh</span>

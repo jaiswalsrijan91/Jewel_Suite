@@ -2162,20 +2162,23 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  background: transparent;
-  color: #6B7280;
-  border: 1px dashed #D1D5DB;
+  background: #FFFFFF;
+  color: #4B5563;
+  border: 1px dashed #CBD5E1;
   border-radius: 20px;
-  padding: 0.45rem 1.25rem;
-  font-size: 0.8rem;
+  padding: 0.55rem 1.35rem;
+  font-size: 0.82rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
-.btn-toggle-extended:hover {
-  background: #FFFFFF;
+.btn-toggle-extended:hover,
+.btn-toggle-extended.is-expanded {
+  background: #FFFDF7;
   border-color: #B8860B;
+  border-style: solid;
   color: #111827;
 }
 
@@ -2184,6 +2187,21 @@
   flex-direction: column;
   gap: 1.5rem;
   margin-top: 1rem;
+  padding-top: 0.75rem;
+  padding-bottom: 2rem;
+  scroll-margin-top: 1rem;
+  animation: fadeSlideIn 0.22s ease-out;
+}
+
+@keyframes fadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 /* Responsive Breakpoints */
@@ -2218,6 +2236,631 @@
     align-items: stretch;
   }
   .btn-save-inline-rate {
+    justify-content: center;
+  }
+}
+
+/* =========================================================================
+   DUAL KHATA SWITCHER + MONEY (₹) & METAL (g) TRACKER SECTIONS
+   ========================================================================= */
+.dual-khata-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  padding: 0.55rem 0.9rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.dual-khata-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #F3F4F6;
+  padding: 0.25rem;
+  border-radius: 8px;
+}
+
+.khata-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #4B5563;
+  padding: 0.42rem 0.85rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
+}
+
+.khata-pill-btn:hover {
+  color: #111827;
+  background: rgba(255, 255, 255, 0.65);
+}
+
+.khata-pill-btn.active {
+  background: #111827;
+  color: #FFFFFF;
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.18);
+}
+
+.khata-pill-btn.active.money-active {
+  background: linear-gradient(135deg, #047857 0%, #059669 100%);
+  color: #FFFFFF;
+}
+
+.khata-pill-btn.active.metal-active {
+  background: linear-gradient(135deg, #92400E 0%, #B8860B 100%);
+  color: #FFFFFF;
+}
+
+.dual-khata-hint {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  color: #6B7280;
+}
+
+.dual-khata-hint .hint-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #D4AF37;
+  display: inline-block;
+}
+
+.dashboard-book-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.book-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.book-section-title-group {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.book-section-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.book-section-icon.money-icon {
+  background: #ECFDF5;
+  color: #059669;
+  border: 1px solid #A7F3D0;
+}
+
+.book-section-icon.metal-icon {
+  background: #FFFBEB;
+  color: #B8860B;
+  border: 1px solid #FDE68A;
+}
+
+.book-section-title {
+  margin: 0;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: #111827;
+  line-height: 1.2;
+}
+
+.book-section-sub {
+  font-size: 0.73rem;
+  color: #6B7280;
+}
+
+.book-section-pill {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 0.25rem 0.65rem;
+  border-radius: 999px;
+}
+
+.book-section-pill.money-pill {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+/* Metal Controls (Period + Fine/Net Toggle) */
+.metal-controls-cluster {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.metal-segmented-ctrl {
+  display: inline-flex;
+  align-items: center;
+  background: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  border-radius: 7px;
+  padding: 0.18rem;
+  gap: 0.15rem;
+}
+
+.metal-segmented-ctrl .seg-btn {
+  border: none;
+  background: transparent;
+  color: #4B5563;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.3rem 0.65rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.metal-segmented-ctrl .seg-btn:hover {
+  color: #111827;
+}
+
+.metal-segmented-ctrl .seg-btn.active {
+  background: #FFFFFF;
+  color: #92400E;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.metal-segmented-ctrl.basis-ctrl .seg-btn.active {
+  background: #1E293B;
+  color: #FDE68A;
+}
+
+/* 4 Metal KPI Cards */
+.metal-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+}
+
+.metal-kpi-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  padding: 1rem 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s ease;
+  cursor: pointer;
+}
+
+.metal-kpi-card.metal-flow-card {
+  cursor: default;
+}
+
+.metal-kpi-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px -4px rgba(184, 134, 11, 0.14);
+}
+
+.metal-buy-card { border-top: 3px solid #059669; }
+.metal-sale-card { border-top: 3px solid #D97706; }
+.metal-flow-card { border-top: 3px solid #6366F1; }
+.metal-stock-card { border-top: 3px solid #B8860B; }
+
+.metal-kpi-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.metal-kpi-title {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.metal-kpi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 0.18rem 0.48rem;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.metal-kpi-badge.buy-badge { background: #ECFDF5; color: #047857; }
+.metal-kpi-badge.sale-badge { background: #FFFBEB; color: #B45309; }
+.metal-kpi-badge.flow-badge { background: #EEF2FF; color: #4338CA; }
+.metal-kpi-badge.stock-badge { background: #FEF3C7; color: #92400E; }
+
+.metal-kpi-dual-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.metal-kpi-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.42rem 0.6rem;
+  border-radius: 7px;
+  border: 1px solid #F3F4F6;
+}
+
+.metal-kpi-row.gold-row {
+  background: #FFFDF5;
+  border-color: #FDE68A;
+}
+
+.metal-kpi-row.silver-row {
+  background: #F8FAFC;
+  border-color: #E2E8F0;
+}
+
+.mk-label {
+  font-size: 0.67rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+.mk-label.gold-tag { color: #B45309; }
+.mk-label.silver-tag { color: #0369A1; }
+
+.mk-val {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: #111827;
+}
+.mk-val.flow-positive { color: #059669; }
+.mk-val.flow-negative { color: #DC2626; }
+
+.metal-kpi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px dashed #E5E7EB;
+  padding-top: 0.45rem;
+  font-size: 0.7rem;
+  color: #6B7280;
+  margin-top: auto;
+}
+
+.flow-legend {
+  font-weight: 700;
+  color: #4338CA;
+}
+
+/* Metal Buy vs Sale vs Stock Ledger Table */
+.metal-ledger-table-card {
+  background: #FFFFFF;
+  border: 1px solid #E5D5AC;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 2px 10px rgba(184, 134, 11, 0.07);
+}
+
+.metal-table-header-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  padding: 0.85rem 1.15rem;
+  background: linear-gradient(135deg, #FFFDF8 0%, #FDF8E7 100%);
+  border-bottom: 1px solid #E5D5AC;
+}
+
+.metal-table-title {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.98rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.metal-table-period-tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: #FEF3C7;
+  color: #92400E;
+  border: 1px solid #FCD34D;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+}
+
+.metal-table-quick-links {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.metal-table-quick-links button {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  color: #374151;
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.28rem 0.6rem;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.metal-table-quick-links button:hover {
+  border-color: #B8860B;
+  color: #92400E;
+  background: #FFFBEB;
+}
+
+.metal-table-responsive {
+  width: 100%;
+  overflow-x: auto;
+}
+
+.metal-ledger-table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 780px;
+}
+
+.metal-ledger-table th {
+  text-align: left;
+  padding: 0.68rem 0.9rem;
+  font-size: 0.69rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #6B7280;
+  background: #F9FAFB;
+  border-bottom: 1px solid #E5E7EB;
+  white-space: nowrap;
+}
+
+.metal-ledger-table th.num-col,
+.metal-ledger-table td.num-col {
+  text-align: right;
+}
+
+.metal-ledger-table td {
+  padding: 0.85rem 0.9rem;
+  border-bottom: 1px solid #F3F4F6;
+  vertical-align: middle;
+}
+
+.metal-ledger-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.metal-ledger-table tbody tr.row-gold {
+  background: linear-gradient(90deg, rgba(254, 243, 199, 0.22) 0%, #FFFFFF 35%);
+}
+
+.metal-ledger-table tbody tr.row-silver {
+  background: linear-gradient(90deg, rgba(224, 242, 254, 0.25) 0%, #FFFFFF 35%);
+}
+
+.metal-cell-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.metal-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.metal-dot.gold { background: #D4AF37; box-shadow: 0 0 0 3px #FEF3C7; }
+.metal-dot.silver { background: #0284C7; box-shadow: 0 0 0 3px #E0F2FE; }
+.metal-dot.other { background: #64748B; box-shadow: 0 0 0 3px #F1F5F9; }
+
+.metal-cell-name {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.metal-cell-rate {
+  font-size: 0.71rem;
+  color: #6B7280;
+}
+
+.cell-primary {
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: #111827;
+}
+
+.cell-sub {
+  font-size: 0.69rem;
+  color: #6B7280;
+  margin-top: 0.15rem;
+}
+
+.col-inward .cell-primary { color: #047857; }
+.col-sale .cell-primary { color: #B45309; }
+.col-stock .cell-primary { color: #1E293B; }
+
+.cell-val-strong {
+  font-size: 0.92rem;
+  font-weight: 900;
+  color: #065F46;
+}
+
+.net-flow-pill {
+  display: inline-block;
+  padding: 0.24rem 0.55rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.net-flow-pill.pos {
+  background: #ECFDF5;
+  color: #047857;
+  border: 1px solid #A7F3D0;
+}
+
+.net-flow-pill.neg {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+
+.net-flow-pill.zero {
+  background: #F3F4F6;
+  color: #4B5563;
+  border: 1px solid #E5E7EB;
+}
+
+/* Separate Valuation Strip: Metal-to-Metal / Wholesale vs Retail */
+.m2m-valuation-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.9rem;
+}
+
+.m2m-strip-card {
+  background: #FFFFFF;
+  border: 1px solid #E5E7EB;
+  border-radius: 10px;
+  padding: 0.85rem 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+}
+
+.m2m-strip-card.m2m-in-box {
+  background: linear-gradient(135deg, #F0FDF4 0%, #FFFFFF 60%);
+  border-color: #BBF7D0;
+}
+
+.m2m-strip-card.m2m-out-box {
+  background: linear-gradient(135deg, #FFFBEB 0%, #FFFFFF 60%);
+  border-color: #FDE68A;
+}
+
+.m2m-strip-card.m2m-net-box {
+  background: linear-gradient(135deg, #EEF2FF 0%, #FFFFFF 60%);
+  border-color: #C7D2FE;
+}
+
+.m2m-strip-card.m2m-retail-box {
+  background: linear-gradient(135deg, #F8FAFC 0%, #FFFFFF 60%);
+  border-color: #CBD5E1;
+}
+
+.m2m-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.m2m-box-label {
+  font-size: 0.65rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #4B5563;
+}
+
+.m2m-tag {
+  font-size: 0.6rem;
+  font-weight: 800;
+  padding: 0.12rem 0.4rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.m2m-tag.in-tag { background: #DCFCE7; color: #166534; }
+.m2m-tag.out-tag { background: #FEF3C7; color: #92400E; }
+.m2m-tag.net-tag { background: #E0E7FF; color: #3730A3; }
+.m2m-tag.retail-tag { background: #E2E8F0; color: #334155; }
+
+.m2m-box-weights {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  font-size: 0.78rem;
+  color: #374151;
+}
+
+.m2m-sep {
+  color: #CBD5E1;
+}
+
+.m2m-box-val {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.4rem;
+  border-top: 1px dashed #E5E7EB;
+  padding-top: 0.45rem;
+  margin-top: auto;
+}
+
+.m2m-val-lbl {
+  font-size: 0.67rem;
+  color: #6B7280;
+  font-weight: 600;
+}
+
+.m2m-val-amt {
+  font-size: 0.96rem;
+  font-weight: 900;
+}
+
+.m2m-val-amt.in-amt { color: #047857; }
+.m2m-val-amt.out-amt { color: #B45309; }
+.m2m-val-amt.net-amt { color: #3730A3; }
+.m2m-val-amt.retail-amt { color: #0F172A; }
+
+@media (max-width: 1200px) {
+  .metal-kpi-grid,
+  .m2m-valuation-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .metal-kpi-grid,
+  .m2m-valuation-strip {
+    grid-template-columns: 1fr;
+  }
+  .dual-khata-pills {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .khata-pill-btn {
+    flex: 1;
     justify-content: center;
   }
 }
