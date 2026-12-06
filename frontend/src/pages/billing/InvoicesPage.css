@@ -1094,11 +1094,20 @@
   .print-items-table {
     min-width: 100% !important;
     width: 100% !important;
-    font-size: 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
   }
-  .print-items-table th,
+  .print-items-table th {
+    padding: 4px 3px !important;
+    font-weight: 800 !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
   .print-items-table td {
-    padding: 3px 3px !important;
+    padding: 4px 3px !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
   }
   .no-print {
     display: none !important;

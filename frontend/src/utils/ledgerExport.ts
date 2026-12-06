@@ -70,7 +70,7 @@ export function exportLedgerCsv(opts: PrintLedgerOptions): void {
   const goldBal = opts.metalBalances?.find((m) => m.metal_code?.toUpperCase() === 'GOLD')?.balance_grams;
   const silverBal = opts.metalBalances?.find((m) => m.metal_code?.toUpperCase() === 'SILVER')?.balance_grams;
   if (goldBal !== undefined || silverBal !== undefined) {
-    rows.push(['Gold Metal Balance (g)', (goldBal ?? 0).toFixed(4), 'Silver Metal Balance (g)', (silverBal ?? 0).toFixed(3)]);
+    rows.push(['Gold Metal Balance (g)', (goldBal ?? 0).toFixed(3), 'Silver Metal Balance (g)', (silverBal ?? 0).toFixed(3)]);
   }
 
   rows.push([]);
@@ -86,10 +86,10 @@ export function exportLedgerCsv(opts: PrintLedgerOptions): void {
         r.purity_name || 'Standard',
         r.description || '',
         r.entry_type || '',
-        r.debit_credit === 'DEBIT' ? Number(r.weight || 0).toFixed(4) : '',
-        r.debit_credit === 'CREDIT' ? Number(r.weight || 0).toFixed(4) : '',
-        Number(r.balance_after || 0).toFixed(4),
-        Number(r.fine_weight || 0).toFixed(4),
+        r.debit_credit === 'DEBIT' ? Number(r.weight || 0).toFixed(3) : '',
+        r.debit_credit === 'CREDIT' ? Number(r.weight || 0).toFixed(3) : '',
+        Number(r.balance_after || 0).toFixed(3),
+        Number(r.fine_weight || 0).toFixed(3),
       ]);
     }
   } else {
@@ -205,10 +205,10 @@ export function printLedgerStatement(opts: PrintLedgerOptions): void {
               <td class="mono">${escapeHtml(m.created_at)}</td>
               <td class="mono bold">${escapeHtml(m.reference_number || 'OPENING')}</td>
               <td>${escapeHtml(m.metal_name || m.metal_code)} <span class="sub">${escapeHtml(m.purity_name || '')}</span></td>
-              <td>${escapeHtml(m.description)}<div class="sub">Fine: ${Number(m.fine_weight || 0).toFixed(4)}g</div></td>
-              <td class="mono right dr">${m.debit_credit === 'DEBIT' ? `${Number(m.weight || 0).toFixed(4)} g` : '-'}</td>
-              <td class="mono right cr">${m.debit_credit === 'CREDIT' ? `${Number(m.weight || 0).toFixed(4)} g` : '-'}</td>
-              <td class="mono right bold">${m.balance_after > 0 ? '+' : ''}${Number(m.balance_after || 0).toFixed(4)} g</td>
+              <td>${escapeHtml(m.description)}<div class="sub">Fine: ${Number(m.fine_weight || 0).toFixed(3)}g</div></td>
+              <td class="mono right dr">${m.debit_credit === 'DEBIT' ? `${Number(m.weight || 0).toFixed(3)} g` : '-'}</td>
+              <td class="mono right cr">${m.debit_credit === 'CREDIT' ? `${Number(m.weight || 0).toFixed(3)} g` : '-'}</td>
+              <td class="mono right bold">${m.balance_after > 0 ? '+' : ''}${Number(m.balance_after || 0).toFixed(3)} g</td>
             </tr>`
             )
             .join('')}
@@ -301,7 +301,7 @@ export function printLedgerStatement(opts: PrintLedgerOptions): void {
             hasMetalSection
               ? `<div class="kpi">
                   <div class="kpi-title">Metal Khata Balance</div>
-                  <div class="kpi-val" style="font-size:12px;">Gold: ${goldBal > 0 ? '+' : ''}${goldBal.toFixed(4)} g</div>
+                  <div class="kpi-val" style="font-size:12px;">Gold: ${goldBal > 0 ? '+' : ''}${goldBal.toFixed(3)} g</div>
                   <div class="kpi-sub">Silver: ${silverBal > 0 ? '+' : ''}${silverBal.toFixed(3)} g</div>
                 </div>`
               : ''

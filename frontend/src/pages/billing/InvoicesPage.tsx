@@ -966,9 +966,25 @@ export const InvoicesPage: React.FC = () => {
                             ? 'Bank Transfer'
                             : p.payment_mode;
 
+                        const isMetalPay = p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER';
+                        const rawMetalRate = Number(p.metal_rate || 0);
+                        const parsedNoteRate =
+                          isMetalPay && rawMetalRate <= 0 && p.notes
+                            ? Number((p.notes.match(/@\s*₹?\s*([0-9,]+(?:\.[0-9]+)?)\s*\/g/i)?.[1] || '0').replace(/,/g, ''))
+                            : 0;
+                        const effectiveMetalRate = rawMetalRate > 0 ? rawMetalRate : parsedNoteRate;
+                        const effectiveDisplayAmt =
+                          isMetalPay && Number(p.amount || 0) === 0 && Number(p.metal_weight || 0) > 0 && effectiveMetalRate > 0
+                            ? Math.round(Number(p.metal_weight) * effectiveMetalRate * 100) / 100
+                            : Number(p.amount || 0);
+
                         const detailsParts: string[] = [];
                         if (p.metal_weight) {
-                          detailsParts.push(`${formatWeight(p.metal_weight, 3)}g`);
+                          if (effectiveMetalRate > 0) {
+                            detailsParts.push(`${formatWeight(p.metal_weight, 3)}g @ ₹${formatMetalRate(effectiveMetalRate)}/g`);
+                          } else {
+                            detailsParts.push(`${formatWeight(p.metal_weight, 3)}g Fine`);
+                          }
                         }
                         if (p.payer_name && p.payer_name !== selectedInvoice.customer_name) {
                           detailsParts.push(`Paid by: ${p.payer_name}`);
@@ -989,25 +1005,134 @@ export const InvoicesPage: React.FC = () => {
                               {metalLabel}
                               {detailsParts.length > 0 ? ` (${detailsParts.join(' • ')})` : ''}:
                             </span>
-                            {!isWholesaleModal && (
+                            {(effectiveDisplayAmt > 0 || !isWholesaleModal) ? (
                               <strong className="font-mono text-slate-900">
-                                {formatCurrency(p.amount)}
+                                {formatCurrency(effectiveDisplayAmt)}
                               </strong>
-                            )}
+                            ) : isMetalPay && p.metal_weight ? (
+                              <strong className="font-mono text-slate-900">
+                                {formatWeight(p.metal_weight, 3)}g
+                              </strong>
+                            ) : null}
                           </div>
                         );
                       })
-                    ) : (
+                    ) : Number(selectedInvoice.gold_rate_cut_rate || 0) <= 0 &&
+                      Number(selectedInvoice.silver_rate_cut_rate || 0) <= 0 ? (
                       <div className="text-xs text-muted italic py-1">
                         No advance payment recorded (Full balance due on account)
                       </div>
-                    )}
+                    ) : null}
+
+                    {Number(selectedInvoice.gold_rate_cut_rate || 0) > 0 &&
+                      Math.abs(Number(selectedInvoice.gold_rate_cut_weight || 0)) > 0.0005 && (
+                        <div className="print-payment-row">
+                          <span className="font-semibold text-amber-800">
+                            Gold Bhav Cut ({formatWeight(Math.abs(Number(selectedInvoice.gold_rate_cut_weight || 0)), 3)}g @ ₹
+                            {formatMetalRate(selectedInvoice.gold_rate_cut_rate)}/g → Baaki):
+                          </span>
+                          <strong className="font-mono text-amber-900">
+                            {formatCurrency(selectedInvoice.gold_rate_cut_amount)}
+                          </strong>
+                        </div>
+                      )}
+
+                    {Number(selectedInvoice.silver_rate_cut_rate || 0) > 0 &&
+                      Math.abs(Number(selectedInvoice.silver_rate_cut_weight || 0)) > 0.0005 && (
+                        <div className="print-payment-row">
+                          <span className="font-semibold text-slate-700">
+                            Silver Bhav Cut ({formatWeight(Math.abs(Number(selectedInvoice.silver_rate_cut_weight || 0)), 3)}g @ ₹
+                            {formatMetalRate(selectedInvoice.silver_rate_cut_rate)}/g → Baaki):
+                          </span>
+                          <strong className="font-mono text-slate-900">
+                            {formatCurrency(selectedInvoice.silver_rate_cut_amount)}
+                          </strong>
+                        </div>
+                      )}
 
                     {selectedInvoice.notes && (
                       <div className="print-notes-box">
                         <strong>Invoice Notes:</strong> {selectedInvoice.notes}
                       </div>
                     )}
+
+                    {/* Party Khata Summary (Pichla Baaki + Kul Baaki) — below Payment Modes & above Signatures */}
+                    {(() => {
+                      const prevBal = Number(selectedInvoice.previous_balance || 0);
+                      const closeBal = Number(selectedInvoice.closing_balance ?? prevBal);
+                      const prevGold = Number(selectedInvoice.previous_gold_balance || 0);
+                      const closeGold = Number(selectedInvoice.closing_gold_balance ?? prevGold);
+                      const prevSilver = Number(selectedInvoice.previous_silver_balance || 0);
+                      const closeSilver = Number(selectedInvoice.closing_silver_balance ?? prevSilver);
+                      const fmtCustBal = (v: number, upper = false) =>
+                        Math.abs(v) <= 0.005
+                          ? `₹0.00 (${upper ? 'NIL' : 'Nil'})`
+                          : `${formatCurrency(Math.abs(v))} (${v > 0 ? (upper ? 'BAAKI' : 'Baaki') : upper ? 'JAMA' : 'Jama'})`;
+                      const fmtMetalTag = (v: number) =>
+                        Math.abs(v) <= 0.0005 ? 'Nil' : v > 0 ? 'Baaki' : 'Jama';
+                      return (
+                        <div
+                          className="mt-3 mb-2"
+                          style={{
+                            padding: '7px 10px',
+                            border: '1px solid #cbd5e1',
+                            borderRadius: '6px',
+                            background: '#f8fafc',
+                            color: '#0f172a',
+                          }}
+                        >
+                          <div className="font-bold text-[10px] uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-200 mb-1">
+                            Party Khata Summary (पिछला और कुल बाकी)
+                          </div>
+                          <div
+                            className="text-xs py-0.5"
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#334155' }}
+                          >
+                            <span>Pichla Baaki (Previous):</span>
+                            <strong
+                              className="font-mono whitespace-nowrap"
+                              style={{ color: prevBal > 0.005 ? '#b91c1c' : prevBal < -0.005 ? '#047857' : '#334155' }}
+                            >
+                              {fmtCustBal(prevBal)}
+                            </strong>
+                          </div>
+                          <div
+                            className="text-xs font-bold pt-1 mt-0.5 border-t border-dashed border-slate-300"
+                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}
+                          >
+                            <span>Kul Baaki (Total Closing):</span>
+                            <strong
+                              className="font-mono whitespace-nowrap"
+                              style={{ color: closeBal > 0.005 ? '#b91c1c' : '#047857' }}
+                            >
+                              {fmtCustBal(closeBal, true)}
+                            </strong>
+                          </div>
+                          {(Math.abs(prevGold) > 0.0005 || Math.abs(closeGold) > 0.0005) && (
+                            <div
+                              className="text-[11px] pt-1 mt-1 border-t border-slate-200"
+                              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#92400e' }}
+                            >
+                              <span>🟡 Gold Khata:</span>
+                              <strong className="font-mono whitespace-nowrap">
+                                Pichla {formatFineWeight(Math.abs(prevGold), 4)}g ({fmtMetalTag(prevGold)}) → Kul {formatFineWeight(Math.abs(closeGold), 4)}g ({fmtMetalTag(closeGold)})
+                              </strong>
+                            </div>
+                          )}
+                          {(Math.abs(prevSilver) > 0.0005 || Math.abs(closeSilver) > 0.0005) && (
+                            <div
+                              className="text-[11px] pt-0.5"
+                              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#334155' }}
+                            >
+                              <span>⚪ Silver Khata:</span>
+                              <strong className="font-mono whitespace-nowrap">
+                                Pichla {formatFineWeight(Math.abs(prevSilver), 4)}g ({fmtMetalTag(prevSilver)}) → Kul {formatFineWeight(Math.abs(closeSilver), 4)}g ({fmtMetalTag(closeSilver)})
+                              </strong>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })()}
 
                     {/* Signature Boxes */}
                     <div className="tax-invoice-sign-grid">
@@ -1032,18 +1157,6 @@ export const InvoicesPage: React.FC = () => {
                     <div className="print-ledger-box wholesale-ledger">
                       <div className="ledger-row font-bold text-slate-800 border-b pb-1 mb-1">
                         <span>WHOLESALE FINE-TO-FINE SETTLEMENT</span>
-                      </div>
-                      <div className="ledger-row">
-                        <span>Total Gross Weight:</span>
-                        <strong className="font-mono">
-                          {formatWeight((selectedInvoice.items || []).reduce((acc, it) => acc + Number(it.gross_weight || 0), 0), 3)}g
-                        </strong>
-                      </div>
-                      <div className="ledger-row">
-                        <span>Total Net Weight:</span>
-                        <strong className="font-mono">
-                          {formatWeight((selectedInvoice.items || []).reduce((acc, it) => acc + Number(it.net_weight || 0), 0), 3)}g
-                        </strong>
                       </div>
                       <div className="ledger-row highlight">
                         <span>Total Billable Fine Wt:</span>
@@ -1105,26 +1218,91 @@ export const InvoicesPage: React.FC = () => {
                         const paidFine = (selectedInvoice.payments || [])
                           .filter((p) => p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER')
                           .reduce((acc, p) => acc + Number(p.metal_weight || 0), 0);
-                        const balFine = totalBillableFine - exchFine - paidFine;
-                        const isSettled = Math.abs(balFine) <= 0.0001;
+                        const goldCutWt = Number(selectedInvoice.gold_rate_cut_weight || 0);
+                        const goldCutRate = Number(selectedInvoice.gold_rate_cut_rate || 0);
+                        const goldCutAmt = Number(selectedInvoice.gold_rate_cut_amount || 0);
+                        const silverCutWt = Number(selectedInvoice.silver_rate_cut_weight || 0);
+                        const silverCutRate = Number(selectedInvoice.silver_rate_cut_rate || 0);
+                        const silverCutAmt = Number(selectedInvoice.silver_rate_cut_amount || 0);
+                        const totalCutFine = (goldCutRate > 0 ? goldCutWt : 0) + (silverCutRate > 0 ? silverCutWt : 0);
+                        const balFine = totalBillableFine - exchFine - paidFine - totalCutFine;
+                        const isSettled = Math.abs(balFine) <= 0.0005;
                         return (
-                          <div className={`ledger-row balance ${isSettled ? 'text-emerald-700' : 'text-amber-800'}`}>
-                            <span>{isSettled ? 'Fine Balance:' : balFine > 0 ? 'Remaining Fine Balance Due:' : 'Shop Owes Fine:'}</span>
-                            <strong className="font-mono text-base">
-                              {isSettled ? '0.0000g (SETTLED)' : `${formatFineWeight(Math.abs(balFine), 4)}g`}
-                            </strong>
-                          </div>
+                          <>
+                            {goldCutRate > 0 && Math.abs(goldCutWt) > 0.0005 && (
+                              <div className="ledger-row text-amber-800 font-semibold">
+                                <span>
+                                  Gold Bhav Cut ({goldCutWt > 0 ? '−' : '+'}
+                                  {formatFineWeight(Math.abs(goldCutWt), 4)}g @ ₹{formatMetalRate(goldCutRate)}/g):
+                                </span>
+                                <strong className="font-mono text-right whitespace-nowrap">
+                                  {formatCurrency(goldCutAmt)}
+                                </strong>
+                              </div>
+                            )}
+                            {silverCutRate > 0 && Math.abs(silverCutWt) > 0.0005 && (
+                              <div className="ledger-row text-slate-700 font-semibold">
+                                <span>
+                                  Silver Bhav Cut ({silverCutWt > 0 ? '−' : '+'}
+                                  {formatFineWeight(Math.abs(silverCutWt), 4)}g @ ₹{formatMetalRate(silverCutRate)}/g):
+                                </span>
+                                <strong className="font-mono text-right whitespace-nowrap">
+                                  {formatCurrency(silverCutAmt)}
+                                </strong>
+                              </div>
+                            )}
+                            <div className={`ledger-row balance ${isSettled ? 'text-emerald-700' : 'text-amber-800'}`}>
+                              <span>{isSettled ? 'Fine Balance:' : balFine > 0 ? 'Remaining Fine Balance Due:' : 'Shop Owes Fine:'}</span>
+                              <strong className="font-mono text-base">
+                                {isSettled ? '0.000g (SETTLED)' : `${formatFineWeight(Math.abs(balFine), 4)}g`}
+                              </strong>
+                            </div>
+                          </>
                         );
                       })()}
 
-                      {(selectedInvoice.items || []).some(it => Number(it.making_charge || it.making_charges || 0) > 0) && (
-                        <div className="ledger-row text-xs text-muted border-t pt-1 mt-1">
-                          <span>Total Labour / Making:</span>
-                          <span className="font-mono">
-                            {formatCurrency((selectedInvoice.items || []).reduce((acc, it) => acc + Number(it.making_charge || it.making_charges || 0), 0))}
-                          </span>
-                        </div>
-                      )}
+                      {(() => {
+                        const totalLabour = (selectedInvoice.items || []).reduce((acc, it) => acc + Number(it.making_charge || it.making_charges || 0), 0);
+                        const netCurrencyPayable = Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0);
+                        const cashBankReceived = Number(selectedInvoice.amount_paid || 0);
+                        const remCurrencyDue = Math.max(0, netCurrencyPayable - cashBankReceived);
+                        const advanceJama = Math.max(0, cashBankReceived - netCurrencyPayable);
+                        if (totalLabour <= 0 && Math.abs(netCurrencyPayable) <= 0.005 && cashBankReceived <= 0) return null;
+                        return (
+                          <div className="mt-2 pt-2 border-t border-dashed">
+                            {totalLabour > 0 && (
+                              <div className="ledger-row text-xs">
+                                <span>Total Labour / Making:</span>
+                                <strong className="font-mono">{formatCurrency(totalLabour)}</strong>
+                              </div>
+                            )}
+                            {Math.abs(netCurrencyPayable) > 0.005 && (
+                              <div className="ledger-row grand-total text-xs">
+                                <span>{netCurrencyPayable < 0 ? 'Net Payable to Customer:' : 'Net Amount Payable (Bhav Cut / Baaki):'}</span>
+                                <strong className="font-mono">{formatCurrency(netCurrencyPayable)}</strong>
+                              </div>
+                            )}
+                            {cashBankReceived > 0 && (
+                              <div className="ledger-row highlight text-emerald-700 text-xs">
+                                <span>Cash / Bank Received:</span>
+                                <strong className="font-mono">{formatCurrency(cashBankReceived)}</strong>
+                              </div>
+                            )}
+                            {remCurrencyDue > 0.005 && (
+                              <div className="ledger-row text-xs text-rose-700 font-bold">
+                                <span>Balance Remaining (Customer Baaki):</span>
+                                <span className="font-mono">{formatCurrency(remCurrencyDue)}</span>
+                              </div>
+                            )}
+                            {advanceJama > 0.005 && (
+                              <div className="ledger-row text-xs text-emerald-700 font-bold">
+                                <span>Customer Advance / Jama (जमा):</span>
+                                <span className="font-mono">{formatCurrency(advanceJama)}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </div>
                   ) : (
                     <div className="print-ledger-box">
@@ -1338,7 +1516,7 @@ export const InvoicesPage: React.FC = () => {
 
                             {!isRefund && amtPaid > netPay && (
                               <div className="ledger-row text-xs text-emerald-600 font-semibold pt-1 border-t">
-                                <span>Change Returned to Customer:</span>
+                                <span>{netPay <= 0 ? 'Customer Advance / Jama (जमा):' : 'Excess Received / Advance (Jama):'}</span>
                                 <span className="font-mono">{formatCurrency(amtPaid - netPay)}</span>
                               </div>
                             )}

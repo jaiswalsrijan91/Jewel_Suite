@@ -177,45 +177,82 @@ export const CustomersPage: React.FC = () => {
         </div>
         <div className="master-header-actions">
           <ExportButtons
-            onExportPdf={() =>
+            onExportPdf={() => {
+              const totalCash = customers.reduce((sum, c: any) => sum + Number(c.current_balance ?? c.opening_balance ?? 0), 0);
+              const totalGold = customers.reduce((sum, c: any) => sum + Number(c.gold_balance_grams ?? c.opening_gold_balance ?? 0), 0);
+              const totalSilver = customers.reduce((sum, c: any) => sum + Number(c.silver_balance_grams ?? c.opening_silver_balance ?? 0), 0);
+              const fmtCash = (v: number) =>
+                Math.abs(v) <= 0.005 ? '₹0.00 Nil' : `₹${Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${v > 0 ? 'Dr' : 'Cr'}`;
+              const fmtMetal = (v: number) =>
+                Math.abs(v) <= 0.0005 ? '0.000g Nil' : `${v > 0 ? '+' : ''}${v.toFixed(3)}g ${v > 0 ? 'Dr' : 'Cr'}`;
               exportToPdf({
                 title: 'Customers Directory & Khata Balances',
                 subtitle: `Total Customers Shown: ${customers.length}`,
                 fileName: 'Customers_List',
                 landscape: true,
+                summary: [
+                  { label: 'Total Customers', value: String(customers.length) },
+                  { label: 'Net Cash Balance', value: fmtCash(totalCash) },
+                  { label: 'Net Gold Balance (Au)', value: fmtMetal(totalGold) },
+                  { label: 'Net Silver Balance (Ag)', value: fmtMetal(totalSilver) },
+                ],
                 columns: [
                   { header: 'Code' },
                   { header: 'Customer Name' },
                   { header: 'Type' },
                   { header: 'Phone' },
-                  { header: 'Address' },
+                  { header: 'City / Address' },
                   { header: 'Cash Balance (₹)', align: 'right' },
                   { header: 'Gold Bal (g)', align: 'right' },
                   { header: 'Silver Bal (g)', align: 'right' },
                 ],
-                rows: customers.map((c: any) => [
-                  c.customer_code || '-',
-                  c.name || '-',
-                  c.customer_type || 'RETAIL',
-                  c.phone || '-',
-                  c.address || '-',
-                  Number(c.current_balance ?? c.opening_balance ?? 0).toFixed(2),
-                  Number(c.gold_balance ?? c.opening_gold_grams ?? 0).toFixed(3),
-                  Number(c.silver_balance ?? c.opening_silver_grams ?? 0).toFixed(3),
-                ]),
-              })
-            }
-            onExportExcel={() =>
+                rows: customers.map((c: any) => {
+                  const cash = Number(c.current_balance ?? c.opening_balance ?? 0);
+                  const gold = Number(c.gold_balance_grams ?? c.opening_gold_balance ?? 0);
+                  const silver = Number(c.silver_balance_grams ?? c.opening_silver_balance ?? 0);
+                  return [
+                    c.customer_code || '-',
+                    c.name || '-',
+                    c.customer_type || 'RETAIL',
+                    c.phone || '-',
+                    c.city || c.address || '-',
+                    fmtCash(cash),
+                    fmtMetal(gold),
+                    fmtMetal(silver),
+                  ];
+                }),
+                totalsRow: [
+                  'TOTAL',
+                  `${customers.length} Customers`,
+                  '',
+                  '',
+                  '',
+                  fmtCash(totalCash),
+                  fmtMetal(totalGold),
+                  fmtMetal(totalSilver),
+                ],
+              });
+            }}
+            onExportExcel={() => {
+              const totalCash = customers.reduce((sum, c: any) => sum + Number(c.current_balance ?? c.opening_balance ?? 0), 0);
+              const totalGold = customers.reduce((sum, c: any) => sum + Number(c.gold_balance_grams ?? c.opening_gold_balance ?? 0), 0);
+              const totalSilver = customers.reduce((sum, c: any) => sum + Number(c.silver_balance_grams ?? c.opening_silver_balance ?? 0), 0);
               exportToExcelCsv({
                 title: 'Customers Directory & Khata Balances',
                 subtitle: `Total Customers Shown: ${customers.length}`,
                 fileName: 'Customers_List',
+                summary: [
+                  { label: 'Total Customers', value: String(customers.length) },
+                  { label: 'Net Cash Balance (₹)', value: totalCash.toFixed(2) },
+                  { label: 'Net Gold Balance (g)', value: totalGold.toFixed(3) },
+                  { label: 'Net Silver Balance (g)', value: totalSilver.toFixed(3) },
+                ],
                 columns: [
                   { header: 'Code' },
                   { header: 'Customer Name' },
                   { header: 'Type' },
                   { header: 'Phone' },
-                  { header: 'Address' },
+                  { header: 'City / Address' },
                   { header: 'Cash Balance (₹)', align: 'right' },
                   { header: 'Gold Bal (g)', align: 'right' },
                   { header: 'Silver Bal (g)', align: 'right' },
@@ -225,13 +262,23 @@ export const CustomersPage: React.FC = () => {
                   c.name || '-',
                   c.customer_type || 'RETAIL',
                   c.phone || '-',
-                  c.address || '-',
+                  c.city || c.address || '-',
                   Number(c.current_balance ?? c.opening_balance ?? 0).toFixed(2),
-                  Number(c.gold_balance ?? c.opening_gold_grams ?? 0).toFixed(3),
-                  Number(c.silver_balance ?? c.opening_silver_grams ?? 0).toFixed(3),
+                  Number(c.gold_balance_grams ?? c.opening_gold_balance ?? 0).toFixed(3),
+                  Number(c.silver_balance_grams ?? c.opening_silver_balance ?? 0).toFixed(3),
                 ]),
-              })
-            }
+                totalsRow: [
+                  'TOTAL',
+                  `${customers.length} Customers`,
+                  '',
+                  '',
+                  '',
+                  totalCash.toFixed(2),
+                  totalGold.toFixed(3),
+                  totalSilver.toFixed(3),
+                ],
+              });
+            }}
             disabled={customers.length === 0}
           />
           <button type="button" className="btn-secondary" onClick={() => fetchCustomers()}>
@@ -342,12 +389,12 @@ export const CustomersPage: React.FC = () => {
                         <div style={{ display: 'flex', gap: '0.35rem', marginTop: '0.2rem', flexWrap: 'wrap' }}>
                           {Boolean(c.gold_balance_grams && c.gold_balance_grams !== 0) && (
                             <span className="metal-badge metal-badge-gold" title="Customer Gold Balance">
-                              Au: {c.gold_balance_grams! > 0 ? '+' : ''}{c.gold_balance_grams}g
+                              Au: {c.gold_balance_grams! > 0 ? '+' : ''}{Number(c.gold_balance_grams).toFixed(3)}g
                             </span>
                           )}
                           {Boolean(c.silver_balance_grams && c.silver_balance_grams !== 0) && (
                             <span className="metal-badge metal-badge-silver" title="Customer Silver Balance">
-                              Ag: {c.silver_balance_grams! > 0 ? '+' : ''}{c.silver_balance_grams}g
+                              Ag: {c.silver_balance_grams! > 0 ? '+' : ''}{Number(c.silver_balance_grams).toFixed(3)}g
                             </span>
                           )}
                         </div>
@@ -467,7 +514,7 @@ export const CustomersPage: React.FC = () => {
                       <span className="metal-badge metal-badge-gold">Au</span>
                     </div>
                     <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#dfb742' }}>
-                      {Number(selectedCustomer.gold_balance_grams || 0).toFixed(4)} g
+                      {Number(selectedCustomer.gold_balance_grams || 0).toFixed(3)} g
                     </div>
                     <div style={{ fontSize: '0.7rem', color: '#9da4b3' }}>
                       {(selectedCustomer.gold_balance_grams || 0) > 0

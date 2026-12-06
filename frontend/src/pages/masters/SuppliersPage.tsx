@@ -237,53 +237,108 @@ export const SuppliersPage: React.FC = () => {
         </div>
         <div className="master-header-actions">
           <ExportButtons
-            onExportPdf={() =>
+            onExportPdf={() => {
+              const totalCash = suppliers.reduce((sum, s: any) => sum + Number(s.current_balance ?? s.opening_balance ?? 0), 0);
+              const totalGold = suppliers.reduce((sum, s: any) => sum + Number(s.gold_balance_grams ?? s.opening_gold_balance ?? 0), 0);
+              const totalSilver = suppliers.reduce((sum, s: any) => sum + Number(s.silver_balance_grams ?? s.opening_silver_balance ?? 0), 0);
+              const fmtCash = (v: number) =>
+                Math.abs(v) <= 0.005 ? '₹0.00 Nil' : `₹${Math.abs(v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${v > 0 ? 'Cr' : 'Dr'}`;
+              const fmtMetal = (v: number) =>
+                Math.abs(v) <= 0.0005 ? '0.000g Nil' : `${v > 0 ? '+' : ''}${v.toFixed(3)}g ${v > 0 ? 'Cr' : 'Dr'}`;
               exportToPdf({
                 title: 'Suppliers Directory & Khata Balances',
                 subtitle: `Total Suppliers Shown: ${suppliers.length}`,
                 fileName: 'Suppliers_List',
                 landscape: true,
+                summary: [
+                  { label: 'Total Suppliers', value: String(suppliers.length) },
+                  { label: 'Net Cash Balance', value: fmtCash(totalCash) },
+                  { label: 'Net Gold Balance (Au)', value: fmtMetal(totalGold) },
+                  { label: 'Net Silver Balance (Ag)', value: fmtMetal(totalSilver) },
+                ],
                 columns: [
                   { header: 'Code' },
                   { header: 'Supplier Name' },
                   { header: 'Phone' },
                   { header: 'GSTIN' },
-                  { header: 'Address' },
-                  { header: 'Balance (₹)', align: 'right' },
+                  { header: 'City / Address' },
+                  { header: 'Cash Balance (₹)', align: 'right' },
+                  { header: 'Gold Bal (g)', align: 'right' },
+                  { header: 'Silver Bal (g)', align: 'right' },
                 ],
-                rows: suppliers.map((s: any) => [
-                  s.supplier_code || '-',
-                  s.name || '-',
-                  s.phone || '-',
-                  s.gstin || '-',
-                  s.address || '-',
-                  Number(s.current_balance ?? s.opening_balance ?? 0).toFixed(2),
-                ]),
-              })
-            }
-            onExportExcel={() =>
+                rows: suppliers.map((s: any) => {
+                  const cash = Number(s.current_balance ?? s.opening_balance ?? 0);
+                  const gold = Number(s.gold_balance_grams ?? s.opening_gold_balance ?? 0);
+                  const silver = Number(s.silver_balance_grams ?? s.opening_silver_balance ?? 0);
+                  return [
+                    s.supplier_code || '-',
+                    s.name || '-',
+                    s.phone || '-',
+                    s.gstin || '-',
+                    s.city || s.address || '-',
+                    fmtCash(cash),
+                    fmtMetal(gold),
+                    fmtMetal(silver),
+                  ];
+                }),
+                totalsRow: [
+                  'TOTAL',
+                  `${suppliers.length} Suppliers`,
+                  '',
+                  '',
+                  '',
+                  fmtCash(totalCash),
+                  fmtMetal(totalGold),
+                  fmtMetal(totalSilver),
+                ],
+              });
+            }}
+            onExportExcel={() => {
+              const totalCash = suppliers.reduce((sum, s: any) => sum + Number(s.current_balance ?? s.opening_balance ?? 0), 0);
+              const totalGold = suppliers.reduce((sum, s: any) => sum + Number(s.gold_balance_grams ?? s.opening_gold_balance ?? 0), 0);
+              const totalSilver = suppliers.reduce((sum, s: any) => sum + Number(s.silver_balance_grams ?? s.opening_silver_balance ?? 0), 0);
               exportToExcelCsv({
                 title: 'Suppliers Directory & Khata Balances',
                 subtitle: `Total Suppliers Shown: ${suppliers.length}`,
                 fileName: 'Suppliers_List',
+                summary: [
+                  { label: 'Total Suppliers', value: String(suppliers.length) },
+                  { label: 'Net Cash Balance (₹)', value: totalCash.toFixed(2) },
+                  { label: 'Net Gold Balance (g)', value: totalGold.toFixed(3) },
+                  { label: 'Net Silver Balance (g)', value: totalSilver.toFixed(3) },
+                ],
                 columns: [
                   { header: 'Code' },
                   { header: 'Supplier Name' },
                   { header: 'Phone' },
                   { header: 'GSTIN' },
-                  { header: 'Address' },
-                  { header: 'Balance (₹)', align: 'right' },
+                  { header: 'City / Address' },
+                  { header: 'Cash Balance (₹)', align: 'right' },
+                  { header: 'Gold Bal (g)', align: 'right' },
+                  { header: 'Silver Bal (g)', align: 'right' },
                 ],
                 rows: suppliers.map((s: any) => [
                   s.supplier_code || '-',
                   s.name || '-',
                   s.phone || '-',
                   s.gstin || '-',
-                  s.address || '-',
+                  s.city || s.address || '-',
                   Number(s.current_balance ?? s.opening_balance ?? 0).toFixed(2),
+                  Number(s.gold_balance_grams ?? s.opening_gold_balance ?? 0).toFixed(3),
+                  Number(s.silver_balance_grams ?? s.opening_silver_balance ?? 0).toFixed(3),
                 ]),
-              })
-            }
+                totalsRow: [
+                  'TOTAL',
+                  `${suppliers.length} Suppliers`,
+                  '',
+                  '',
+                  '',
+                  totalCash.toFixed(2),
+                  totalGold.toFixed(3),
+                  totalSilver.toFixed(3),
+                ],
+              });
+            }}
             disabled={suppliers.length === 0}
           />
           <button type="button" className="btn-secondary" onClick={() => fetchSuppliers()}>
@@ -522,7 +577,7 @@ export const SuppliersPage: React.FC = () => {
                       <span className="metal-badge metal-badge-gold">Au</span>
                     </div>
                     <div style={{ fontSize: '1.2rem', fontWeight: 700, color: '#dfb742' }}>
-                      {Number(selectedSupplier.gold_balance_grams || 0).toFixed(4)} g
+                      {Number(selectedSupplier.gold_balance_grams || 0).toFixed(3)} g
                     </div>
                     <div style={{ fontSize: '0.7rem', color: '#9da4b3' }}>
                       {Number(selectedSupplier.gold_balance_grams || 0) > 0

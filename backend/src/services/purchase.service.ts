@@ -95,9 +95,12 @@ export const createPurchaseSchema = z.object({
   supplier_id: z.string().min(1, 'Supplier is required'),
   purchase_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be in YYYY-MM-DD format').optional(),
   supplier_invoice_number: z.string().trim().nullable().optional(),
+  purchase_mode: z.enum(['RATE', 'FINE_TO_FINE']).default('RATE'),
   discount_amount: z.number().min(0).default(0),
   gst_rate: z.number().min(0).default(3.0),
   exchange_amount: z.number().min(0).default(0).optional(),
+  exchange_gold_fine: z.number().min(0).default(0).optional(),
+  exchange_silver_fine: z.number().min(0).default(0).optional(),
   gold_rate_cut_weight: z.number().default(0).optional(),
   gold_rate_cut_rate: z.number().nonnegative().default(0).optional(),
   gold_rate_cut_amount: z.number().default(0).optional(),
@@ -128,6 +131,8 @@ export class PurchaseService {
     // 2. Generate unique purchase number
     const purchase_number = purchaseRepository.getNextPurchaseNumber();
 
+    const isFineToFine = validated.purchase_mode === 'FINE_TO_FINE';
+
     // 3. Atomically create bill + items + payments inside transaction
     const created = withTransaction(() => {
       const bill = purchaseRepository.create({
@@ -135,16 +140,19 @@ export class PurchaseService {
         supplier_id: validated.supplier_id,
         purchase_date: validated.purchase_date,
         supplier_invoice_number: validated.supplier_invoice_number,
+        purchase_mode: validated.purchase_mode,
         discount_amount: validated.discount_amount,
         gst_rate: validated.gst_rate,
-        exchange_amount: validated.exchange_amount ?? 0,
-        gold_rate_cut_weight: validated.gold_rate_cut_weight ?? 0,
-        gold_rate_cut_rate: validated.gold_rate_cut_rate ?? 0,
-        gold_rate_cut_amount: validated.gold_rate_cut_amount ?? 0,
-        silver_rate_cut_weight: validated.silver_rate_cut_weight ?? 0,
-        silver_rate_cut_rate: validated.silver_rate_cut_rate ?? 0,
-        silver_rate_cut_amount: validated.silver_rate_cut_amount ?? 0,
-        rate_cut_adjustment: validated.rate_cut_adjustment ?? 0,
+        exchange_amount: isFineToFine ? 0 : (validated.exchange_amount ?? 0),
+        exchange_gold_fine: isFineToFine ? (validated.exchange_gold_fine ?? 0) : 0,
+        exchange_silver_fine: isFineToFine ? (validated.exchange_silver_fine ?? 0) : 0,
+        gold_rate_cut_weight: isFineToFine ? 0 : (validated.gold_rate_cut_weight ?? 0),
+        gold_rate_cut_rate: isFineToFine ? 0 : (validated.gold_rate_cut_rate ?? 0),
+        gold_rate_cut_amount: isFineToFine ? 0 : (validated.gold_rate_cut_amount ?? 0),
+        silver_rate_cut_weight: isFineToFine ? 0 : (validated.silver_rate_cut_weight ?? 0),
+        silver_rate_cut_rate: isFineToFine ? 0 : (validated.silver_rate_cut_rate ?? 0),
+        silver_rate_cut_amount: isFineToFine ? 0 : (validated.silver_rate_cut_amount ?? 0),
+        rate_cut_adjustment: isFineToFine ? 0 : (validated.rate_cut_adjustment ?? 0),
         notes: validated.notes,
         status: 'DRAFT',
         created_by: userId || null,
@@ -154,12 +162,13 @@ export class PurchaseService {
       if (validated.items && validated.items.length > 0) {
         for (const itemInput of validated.items) {
           const resolvedProductId = resolveOrCreateProduct(itemInput.product_id, itemInput.item_name);
+          const effectiveRate = isFineToFine ? 0 : itemInput.rate_per_gram;
 
           const calc = calculatePurchaseItem({
             gross_weight: itemInput.gross_weight,
             less_weight: itemInput.less_weight,
             tunch_percent: itemInput.tunch_percent,
-            rate_per_gram: itemInput.rate_per_gram,
+            rate_per_gram: effectiveRate,
             making_charge: itemInput.making_charge,
             wastage_percent: itemInput.wastage_percent,
             badla_percent: itemInput.badla_percent,
@@ -185,7 +194,7 @@ export class PurchaseService {
             wastage_weight: calc.wastage_weight,
             wastage_amount: calc.wastage_amount,
             making_charge: itemInput.making_charge,
-            rate_per_gram: itemInput.rate_per_gram,
+            rate_per_gram: effectiveRate,
             metal_value: calc.metal_value,
             item_amount: calc.item_amount,
             huid: itemInput.huid,
@@ -197,18 +206,21 @@ export class PurchaseService {
       // Insert payments if provided
       if (validated.payments && validated.payments.length > 0) {
         for (const paymentInput of validated.payments) {
-          if (paymentInput.amount > 0 || (paymentInput.metal_weight && paymentInput.metal_weight > 0)) {
+          const isMetalMode = ['GOLD', 'SILVER'].includes(paymentInput.payment_mode);
+          const effectiveAmount = isFineToFine && isMetalMode ? 0 : paymentInput.amount;
+          const effectiveMetalRate = isFineToFine && isMetalMode ? null : (paymentInput.metal_rate ?? null);
+          if (effectiveAmount > 0 || (paymentInput.metal_weight && paymentInput.metal_weight > 0)) {
             let pNotes = paymentInput.notes ? paymentInput.notes.trim() : null;
-            if (['GOLD', 'SILVER'].includes(paymentInput.payment_mode) && paymentInput.metal_weight) {
-              const mDesc = `${paymentInput.payment_mode === 'GOLD' ? 'Gold' : 'Silver'} Metal Payment: ${paymentInput.metal_weight}g${paymentInput.metal_rate ? ` @ ₹${paymentInput.metal_rate}/g` : ' (Metal-to-Metal)'}`;
+            if (isMetalMode && paymentInput.metal_weight) {
+              const mDesc = `${paymentInput.payment_mode === 'GOLD' ? 'Gold' : 'Silver'} Metal Payment: ${paymentInput.metal_weight}g${effectiveMetalRate ? ` @ ₹${effectiveMetalRate}/g` : ' (Fine-to-Fine Metal Khata)'}`;
               pNotes = pNotes ? `${pNotes} (${mDesc})` : mDesc;
             }
             purchaseRepository.createPayment({
               purchase_bill_id: bill.id,
               payment_mode: paymentInput.payment_mode,
-              amount: paymentInput.amount,
+              amount: effectiveAmount,
               metal_weight: paymentInput.metal_weight ?? null,
-              metal_rate: paymentInput.metal_rate ?? null,
+              metal_rate: effectiveMetalRate,
               reference_number: paymentInput.reference_number,
               notes: pNotes,
             });
@@ -234,7 +246,7 @@ export class PurchaseService {
       },
     });
 
-    return created;
+    return this.attachSupplierKhataSnapshot(created);
   }
 
   /**
@@ -254,21 +266,27 @@ export class PurchaseService {
       if (!supplier) throw new NotFoundError(`Supplier with ID '${validated.supplier_id}' not found`);
     }
 
+    const effectivePurchaseMode = validated.purchase_mode ?? existing.purchase_mode ?? 'RATE';
+    const isFineToFine = effectivePurchaseMode === 'FINE_TO_FINE';
+
     withTransaction(() => {
       purchaseRepository.update(id, {
         supplier_id: validated.supplier_id,
         purchase_date: validated.purchase_date,
         supplier_invoice_number: validated.supplier_invoice_number,
+        purchase_mode: effectivePurchaseMode,
         discount_amount: validated.discount_amount,
         gst_rate: validated.gst_rate,
-        exchange_amount: validated.exchange_amount,
-        gold_rate_cut_weight: validated.gold_rate_cut_weight,
-        gold_rate_cut_rate: validated.gold_rate_cut_rate,
-        gold_rate_cut_amount: validated.gold_rate_cut_amount,
-        silver_rate_cut_weight: validated.silver_rate_cut_weight,
-        silver_rate_cut_rate: validated.silver_rate_cut_rate,
-        silver_rate_cut_amount: validated.silver_rate_cut_amount,
-        rate_cut_adjustment: validated.rate_cut_adjustment,
+        exchange_amount: isFineToFine ? 0 : validated.exchange_amount,
+        exchange_gold_fine: isFineToFine ? (validated.exchange_gold_fine ?? existing.exchange_gold_fine ?? 0) : 0,
+        exchange_silver_fine: isFineToFine ? (validated.exchange_silver_fine ?? existing.exchange_silver_fine ?? 0) : 0,
+        gold_rate_cut_weight: isFineToFine ? 0 : validated.gold_rate_cut_weight,
+        gold_rate_cut_rate: isFineToFine ? 0 : validated.gold_rate_cut_rate,
+        gold_rate_cut_amount: isFineToFine ? 0 : validated.gold_rate_cut_amount,
+        silver_rate_cut_weight: isFineToFine ? 0 : validated.silver_rate_cut_weight,
+        silver_rate_cut_rate: isFineToFine ? 0 : validated.silver_rate_cut_rate,
+        silver_rate_cut_amount: isFineToFine ? 0 : validated.silver_rate_cut_amount,
+        rate_cut_adjustment: isFineToFine ? 0 : validated.rate_cut_adjustment,
         notes: validated.notes,
       });
 
@@ -277,12 +295,13 @@ export class PurchaseService {
         purchaseRepository.deleteItemsByBillId(id);
         for (const itemInput of validated.items) {
           const resolvedProductId = resolveOrCreateProduct(itemInput.product_id, itemInput.item_name);
+          const effectiveRate = isFineToFine ? 0 : itemInput.rate_per_gram;
 
           const calc = calculatePurchaseItem({
             gross_weight: itemInput.gross_weight,
             less_weight: itemInput.less_weight,
             tunch_percent: itemInput.tunch_percent,
-            rate_per_gram: itemInput.rate_per_gram,
+            rate_per_gram: effectiveRate,
             making_charge: itemInput.making_charge,
             wastage_percent: itemInput.wastage_percent,
             badla_percent: itemInput.badla_percent,
@@ -308,7 +327,7 @@ export class PurchaseService {
             wastage_weight: calc.wastage_weight,
             wastage_amount: calc.wastage_amount,
             making_charge: itemInput.making_charge,
-            rate_per_gram: itemInput.rate_per_gram,
+            rate_per_gram: effectiveRate,
             metal_value: calc.metal_value,
             item_amount: calc.item_amount,
             huid: itemInput.huid,
@@ -321,10 +340,13 @@ export class PurchaseService {
       if (validated.payments !== undefined) {
         purchaseRepository.deletePaymentsByBillId(id);
         for (const paymentInput of validated.payments) {
-          if (paymentInput.amount > 0 || (paymentInput.metal_weight && paymentInput.metal_weight > 0)) {
+          const isMetalMode = ['GOLD', 'SILVER'].includes(paymentInput.payment_mode);
+          const effectiveAmount = isFineToFine && isMetalMode ? 0 : paymentInput.amount;
+          const effectiveMetalRate = isFineToFine && isMetalMode ? null : (paymentInput.metal_rate ?? null);
+          if (effectiveAmount > 0 || (paymentInput.metal_weight && paymentInput.metal_weight > 0)) {
             let pNotes = paymentInput.notes ? paymentInput.notes.trim() : null;
-            if (['GOLD', 'SILVER'].includes(paymentInput.payment_mode) && paymentInput.metal_weight) {
-              const mDesc = `${paymentInput.payment_mode === 'GOLD' ? 'Gold' : 'Silver'} Metal Payment: ${paymentInput.metal_weight}g${paymentInput.metal_rate ? ` @ ₹${paymentInput.metal_rate}/g` : ' (Metal-to-Metal)'}`;
+            if (isMetalMode && paymentInput.metal_weight) {
+              const mDesc = `${paymentInput.payment_mode === 'GOLD' ? 'Gold' : 'Silver'} Metal Payment: ${paymentInput.metal_weight}g${effectiveMetalRate ? ` @ ₹${effectiveMetalRate}/g` : ' (Fine-to-Fine Metal Khata)'}`;
               if (!pNotes || !pNotes.includes('Metal Payment:')) {
                 pNotes = pNotes ? `${pNotes} (${mDesc})` : mDesc;
               }
@@ -332,9 +354,9 @@ export class PurchaseService {
             purchaseRepository.createPayment({
               purchase_bill_id: id,
               payment_mode: paymentInput.payment_mode,
-              amount: paymentInput.amount,
+              amount: effectiveAmount,
               metal_weight: paymentInput.metal_weight ?? null,
-              metal_rate: paymentInput.metal_rate ?? null,
+              metal_rate: effectiveMetalRate,
               reference_number: paymentInput.reference_number,
               notes: pNotes,
             });
@@ -353,7 +375,7 @@ export class PurchaseService {
       metadata: { purchase_number: existing.purchase_number },
     });
 
-    return purchaseRepository.findById(id)!;
+    return this.attachSupplierKhataSnapshot(purchaseRepository.findById(id)!);
   }
 
   /**
@@ -395,11 +417,13 @@ export class PurchaseService {
       throw new ConflictError(`Tag '${itemTag}' already exists in inventory`);
     }
 
+    const effectiveRate = existing.purchase_mode === 'FINE_TO_FINE' ? 0 : validated.rate_per_gram;
+
     const calc = calculatePurchaseItem({
       gross_weight: validated.gross_weight,
       less_weight: validated.less_weight,
       tunch_percent: validated.tunch_percent,
-      rate_per_gram: validated.rate_per_gram,
+      rate_per_gram: effectiveRate,
       making_charge: validated.making_charge,
       wastage_percent: validated.wastage_percent,
       badla_percent: validated.badla_percent,
@@ -421,7 +445,7 @@ export class PurchaseService {
       wastage_weight: calc.wastage_weight,
       wastage_amount: calc.wastage_amount,
       making_charge: validated.making_charge,
-      rate_per_gram: validated.rate_per_gram,
+      rate_per_gram: effectiveRate,
       metal_value: calc.metal_value,
       item_amount: calc.item_amount,
       huid: validated.huid,
@@ -430,7 +454,7 @@ export class PurchaseService {
 
     this.recalculateBillTotals(billId);
 
-    return purchaseRepository.findById(billId)!;
+    return this.attachSupplierKhataSnapshot(purchaseRepository.findById(billId)!);
   }
 
   /**
@@ -449,7 +473,7 @@ export class PurchaseService {
 
     this.recalculateBillTotals(billId);
 
-    return purchaseRepository.findById(billId)!;
+    return this.attachSupplierKhataSnapshot(purchaseRepository.findById(billId)!);
   }
 
   /**
@@ -460,12 +484,16 @@ export class PurchaseService {
     const existing = purchaseRepository.findById(billId);
     if (!existing) throw new NotFoundError('Purchase bill not found');
 
+    const isFineToFineMetal =
+      existing.purchase_mode === 'FINE_TO_FINE' &&
+      ['GOLD', 'SILVER'].includes(validated.payment_mode);
+
     purchaseRepository.createPayment({
       purchase_bill_id: billId,
       payment_mode: validated.payment_mode,
-      amount: validated.amount,
+      amount: isFineToFineMetal ? 0 : validated.amount,
       metal_weight: validated.metal_weight ?? null,
-      metal_rate: validated.metal_rate ?? null,
+      metal_rate: isFineToFineMetal ? null : (validated.metal_rate ?? null),
       reference_number: validated.reference_number,
       notes: validated.notes,
     });
@@ -483,7 +511,7 @@ export class PurchaseService {
       },
     });
 
-    return purchaseRepository.findById(billId)!;
+    return this.attachSupplierKhataSnapshot(purchaseRepository.findById(billId)!);
   }
 
   /**
@@ -565,8 +593,11 @@ export class PurchaseService {
       purchaseRepository.updateStatus(bill.id, 'FINALIZED');
 
       const updated = purchaseRepository.findById(bill.id)!;
+      const isFineToFineMode = (updated.purchase_mode || 'RATE') === 'FINE_TO_FINE';
 
       // 4. Part 8 Finance Integration: Post to Central Ledger & Payments
+      //    - In RATE mode: grand_total = Metal Value + Labour + GST -> Supplier Currency Khata.
+      //    - In FINE_TO_FINE mode: grand_total = Labour/Making (+ optional GST) ONLY -> Supplier Currency Khata.
       if (updated.grand_total > 0) {
         // Supplier is credited for purchase total (increases supplier payable)
         financeRepository.createLedgerEntry({
@@ -578,14 +609,16 @@ export class PurchaseService {
           reference_type: 'PURCHASE_BILL',
           reference_id: updated.id,
           reference_number: updated.purchase_number,
-          description: `Purchase Bill ${updated.purchase_number} (Supplier Inv: ${updated.supplier_invoice_number || 'N/A'})`,
+          description: isFineToFineMode
+            ? `Purchase Bill ${updated.purchase_number} [Fine-to-Fine Labour/Making] (Supplier Inv: ${updated.supplier_invoice_number || 'N/A'})`
+            : `Purchase Bill ${updated.purchase_number} (Supplier Inv: ${updated.supplier_invoice_number || 'N/A'})`,
           payment_method: null,
           created_by: userId || null,
         });
       }
 
-      // Supplier is debited for old metal exchange return given by shop (reduces supplier payable or creates receivable)
-      if (Number(updated.exchange_amount || 0) > 0) {
+      // Supplier is debited for old metal exchange return given by shop (RATE mode only; FINE_TO_FINE settles in Metal Khata)
+      if (!isFineToFineMode && Number(updated.exchange_amount || 0) > 0) {
         financeRepository.createLedgerEntry({
           party_type: PartyType.SUPPLIER,
           party_id: updated.supplier_id,
@@ -601,8 +634,8 @@ export class PurchaseService {
         });
       }
 
-      // Post independent Metal Difference Rate-Cut adjustment to Supplier Ledger so Khata matches exact Net Payable
-      const purRateCutAdj = Number(updated.rate_cut_adjustment || 0);
+      // Post independent Metal Difference Rate-Cut adjustment to Supplier Ledger (RATE mode only)
+      const purRateCutAdj = isFineToFineMode ? 0 : Number(updated.rate_cut_adjustment || 0);
       if (Math.abs(purRateCutAdj) > 0.005) {
         financeRepository.createLedgerEntry({
           party_type: PartyType.SUPPLIER,
@@ -619,10 +652,13 @@ export class PurchaseService {
         });
       }
 
-      // Record payments (supports normal payout to supplier AND receipt from supplier when net_payable < 0)
+      // Record currency payments (supports normal payout to supplier AND receipt from supplier when net_payable < 0)
+      // In FINE_TO_FINE mode, GOLD/SILVER metal tenders NEVER hit Currency Khata (prevent double-counting!)
       if (updated.payments && updated.payments.length > 0) {
-        const isSupplierRefundReceipt = Number(updated.net_payable ?? updated.grand_total ?? 0) < 0;
+        const isSupplierRefundReceipt = !isFineToFineMode && Number(updated.net_payable ?? updated.grand_total ?? 0) < 0;
         for (const pay of updated.payments) {
+          const modeUpper = (pay.payment_mode || '').toUpperCase();
+          if (isFineToFineMode && (modeUpper === 'GOLD' || modeUpper === 'SILVER')) continue;
           if (Number(pay.amount || 0) <= 0) continue;
           const pmtRecord = financeRepository.createPayment({
             party_type: PartyType.SUPPLIER,
@@ -657,15 +693,18 @@ export class PurchaseService {
       }
 
       // 5. Dual Khata: Update Supplier Metal Khata (party_metal_ledger_entries)
-      //    - Pure Metal-to-Metal purchases (grand_total=0, exchange_amount=0, net_payable=0):
-      //      CREDIT purchase item fine weight (shop owes supplier metal), DEBIT metal payments!
-      //    - Currency purchases: ONLY pure amount=0 metal tenders update Supplier Metal Khata (no double-counting!).
+      //    - Explicit FINE_TO_FINE mode (with or without ₹ Making/Labour) OR legacy zero-value Metal-to-Metal purchases:
+      //      1) CREDIT purchase item billable fine weight (shop owes supplier fine metal),
+      //      2) DEBIT returned exchange fine weight (exchange_gold_fine / exchange_silver_fine),
+      //      3) DEBIT Gold / Silver metal payments given to supplier!
+      //    - RATE mode purchases: ONLY pure amount=0 metal tenders update Supplier Metal Khata (no double-counting!).
       {
         const db = getDb();
         const isMetalToMetalPurchase =
-          Number(updated.grand_total || 0) === 0 &&
-          Number(updated.exchange_amount || 0) === 0 &&
-          Number(updated.net_payable || 0) === 0;
+          isFineToFineMode ||
+          (Number(updated.grand_total || 0) === 0 &&
+            Number(updated.exchange_amount || 0) === 0 &&
+            Number(updated.net_payable || 0) === 0);
 
         if (isMetalToMetalPurchase) {
           for (const it of updated.items || []) {
@@ -684,9 +723,60 @@ export class PurchaseService {
                 reference_type: 'PURCHASE_BILL',
                 reference_id: updated.id,
                 reference_number: updated.purchase_number,
-                description: `Metal-to-Metal Purchase (${it.item_name}) Fine Wt on ${updated.purchase_number}`,
+                description: `Fine-to-Fine Purchase (${it.item_name}) Fine Wt on ${updated.purchase_number}`,
                 created_by: userId || null,
               });
+            }
+          }
+
+          // Debit Old Metal Exchange Fine Weights returned to Supplier in Fine-to-Fine mode
+          if (isFineToFineMode) {
+            const exGoldFine = Number(updated.exchange_gold_fine || 0);
+            if (exGoldFine > 0) {
+              const goldRow = db
+                .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' LIMIT 1`)
+                .get() as { id: string } | undefined;
+              if (goldRow) {
+                financeRepository.createPartyMetalLedgerEntry({
+                  party_type: PartyType.SUPPLIER,
+                  party_id: updated.supplier_id,
+                  metal_id: goldRow.id,
+                  entry_type: MetalEntryType.METAL_PAYMENT,
+                  debit_credit: DebitCredit.DEBIT,
+                  weight: exGoldFine,
+                  purity_percent: 100,
+                  fine_weight: exGoldFine,
+                  reference_type: 'PURCHASE_BILL',
+                  reference_id: updated.id,
+                  reference_number: updated.purchase_number,
+                  description: `Old Gold Exchange Returned (Fine-to-Fine) on ${updated.purchase_number}`,
+                  created_by: userId || null,
+                });
+              }
+            }
+
+            const exSilverFine = Number(updated.exchange_silver_fine || 0);
+            if (exSilverFine > 0) {
+              const silverRow = db
+                .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' LIMIT 1`)
+                .get() as { id: string } | undefined;
+              if (silverRow) {
+                financeRepository.createPartyMetalLedgerEntry({
+                  party_type: PartyType.SUPPLIER,
+                  party_id: updated.supplier_id,
+                  metal_id: silverRow.id,
+                  entry_type: MetalEntryType.METAL_PAYMENT,
+                  debit_credit: DebitCredit.DEBIT,
+                  weight: exSilverFine,
+                  purity_percent: 100,
+                  fine_weight: exSilverFine,
+                  reference_type: 'PURCHASE_BILL',
+                  reference_id: updated.id,
+                  reference_number: updated.purchase_number,
+                  description: `Old Silver Exchange Returned (Fine-to-Fine) on ${updated.purchase_number}`,
+                  created_by: userId || null,
+                });
+              }
             }
           }
         }
@@ -716,7 +806,7 @@ export class PurchaseService {
               reference_type: 'PURCHASE_BILL',
               reference_id: updated.id,
               reference_number: updated.purchase_number,
-              description: `${modeUpper} Paid to Supplier (Metal-to-Metal) on ${updated.purchase_number}`,
+              description: `${modeUpper} Paid to Supplier (Fine-to-Fine Metal Khata) on ${updated.purchase_number}`,
               created_by: userId || null,
             });
           }
@@ -741,7 +831,7 @@ export class PurchaseService {
       },
     });
 
-    return finalized;
+    return this.attachSupplierKhataSnapshot(finalized);
   }
 
   /**
@@ -765,13 +855,156 @@ export class PurchaseService {
       metadata: { purchase_number: bill.purchase_number },
     });
 
-    return purchaseRepository.findById(id)!;
+    return this.attachSupplierKhataSnapshot(purchaseRepository.findById(id)!);
+  }
+
+  private attachSupplierKhataSnapshot(bill: PurchaseBillDetailsRecord): PurchaseBillDetailsRecord {
+    const db = getDb();
+    const supplier = supplierRepository.findById(bill.supplier_id);
+    const liveCur = Number(supplier?.current_balance || 0);
+    const liveGold = Number(supplier?.gold_balance_grams || 0);
+    const liveSilver = Number(supplier?.silver_balance_grams || 0);
+
+    let previous_balance = liveCur;
+    let closing_balance = liveCur;
+    let previous_gold_balance = liveGold;
+    let closing_gold_balance = liveGold;
+    let previous_silver_balance = liveSilver;
+    let closing_silver_balance = liveSilver;
+
+    if (bill.status === 'FINALIZED') {
+      const curRows = db
+        .prepare(
+          `SELECT balance_before, balance_after FROM ledger_entries
+           WHERE party_type = 'SUPPLIER' AND party_id = ?
+             AND reference_type = 'PURCHASE_BILL' AND reference_id = ?
+           ORDER BY created_at ASC, rowid ASC`
+        )
+        .all(bill.supplier_id, bill.id) as Array<{ balance_before: number; balance_after: number }>;
+      if (curRows.length > 0) {
+        previous_balance = Number(curRows[0].balance_before || 0);
+        closing_balance = Number(curRows[curRows.length - 1].balance_after || 0);
+      } else {
+        const priorCur = db
+          .prepare(
+            `SELECT balance_after FROM ledger_entries
+             WHERE party_type = 'SUPPLIER' AND party_id = ? AND created_at <= ?
+             ORDER BY created_at DESC, rowid DESC LIMIT 1`
+          )
+          .get(bill.supplier_id, bill.updated_at) as { balance_after: number } | undefined;
+        if (priorCur) {
+          previous_balance = Number(priorCur.balance_after || 0);
+          closing_balance = previous_balance;
+        } else {
+          const nextCur = db
+            .prepare(
+              `SELECT balance_before FROM ledger_entries
+               WHERE party_type = 'SUPPLIER' AND party_id = ? AND created_at > ?
+               ORDER BY created_at ASC, rowid ASC LIMIT 1`
+            )
+            .get(bill.supplier_id, bill.updated_at) as { balance_before: number } | undefined;
+          if (nextCur) {
+            previous_balance = Number(nextCur.balance_before || 0);
+            closing_balance = previous_balance;
+          }
+        }
+      }
+
+      const resolveHistoricalMetal = (metalId: string, liveVal: number) => {
+        const mRows = db
+          .prepare(
+            `SELECT balance_before, balance_after FROM party_metal_ledger_entries
+             WHERE party_type = 'SUPPLIER' AND party_id = ? AND metal_id = ?
+               AND reference_type = 'PURCHASE_BILL' AND reference_id = ?
+             ORDER BY created_at ASC, rowid ASC`
+          )
+          .all(bill.supplier_id, metalId, bill.id) as Array<{ balance_before: number; balance_after: number }>;
+        if (mRows.length > 0) {
+          return {
+            prev: Number(mRows[0].balance_before || 0),
+            close: Number(mRows[mRows.length - 1].balance_after || 0),
+          };
+        }
+        const priorM = db
+          .prepare(
+            `SELECT balance_after FROM party_metal_ledger_entries
+             WHERE party_type = 'SUPPLIER' AND party_id = ? AND metal_id = ? AND created_at <= ?
+             ORDER BY created_at DESC, rowid DESC LIMIT 1`
+          )
+          .get(bill.supplier_id, metalId, bill.updated_at) as { balance_after: number } | undefined;
+        if (priorM) {
+          const v = Number(priorM.balance_after || 0);
+          return { prev: v, close: v };
+        }
+        const nextM = db
+          .prepare(
+            `SELECT balance_before FROM party_metal_ledger_entries
+             WHERE party_type = 'SUPPLIER' AND party_id = ? AND metal_id = ? AND created_at > ?
+             ORDER BY created_at ASC, rowid ASC LIMIT 1`
+          )
+          .get(bill.supplier_id, metalId, bill.updated_at) as { balance_before: number } | undefined;
+        if (nextM) {
+          const v = Number(nextM.balance_before || 0);
+          return { prev: v, close: v };
+        }
+        return { prev: liveVal, close: liveVal };
+      };
+
+      const goldMetal = db
+        .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' LIMIT 1`)
+        .get() as { id: string } | undefined;
+      if (goldMetal) {
+        const gSnap = resolveHistoricalMetal(goldMetal.id, liveGold);
+        previous_gold_balance = gSnap.prev;
+        closing_gold_balance = gSnap.close;
+      }
+
+      const silverMetal = db
+        .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' LIMIT 1`)
+        .get() as { id: string } | undefined;
+      if (silverMetal) {
+        const sSnap = resolveHistoricalMetal(silverMetal.id, liveSilver);
+        previous_silver_balance = sSnap.prev;
+        closing_silver_balance = sSnap.close;
+      }
+    } else if (bill.status === 'DRAFT') {
+      const netPay = Number(bill.net_payable ?? bill.grand_total ?? 0);
+      const paidAmt = Number(bill.amount_paid || 0);
+      const billDelta = netPay < 0 && bill.purchase_mode !== 'FINE_TO_FINE' ? netPay + paidAmt : netPay - paidAmt;
+      closing_balance = Number((previous_balance + billDelta).toFixed(2));
+      if (bill.purchase_mode === 'FINE_TO_FINE') {
+        const gIn = (bill.items || [])
+          .filter((it) => !(it.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, it) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+        const sIn = (bill.items || [])
+          .filter((it) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, it) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+        const gPay = (bill.payments || [])
+          .filter((p) => p.payment_mode === 'GOLD')
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        const sPay = (bill.payments || [])
+          .filter((p) => p.payment_mode === 'SILVER')
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        closing_gold_balance = Number((previous_gold_balance + gIn - Number(bill.exchange_gold_fine || 0) - gPay).toFixed(4));
+        closing_silver_balance = Number((previous_silver_balance + sIn - Number(bill.exchange_silver_fine || 0) - sPay).toFixed(4));
+      }
+    }
+
+    return {
+      ...bill,
+      previous_balance,
+      closing_balance,
+      previous_gold_balance,
+      closing_gold_balance,
+      previous_silver_balance,
+      closing_silver_balance,
+    };
   }
 
   getById(id: string): PurchaseBillDetailsRecord {
     const bill = purchaseRepository.findById(id);
     if (!bill) throw new NotFoundError('Purchase bill not found');
-    return bill;
+    return this.attachSupplierKhataSnapshot(bill);
   }
 
   list(params: PurchaseQueryParams): PaginatedResult<PurchaseBillRecord> {

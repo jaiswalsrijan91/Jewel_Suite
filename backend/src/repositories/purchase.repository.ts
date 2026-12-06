@@ -4,12 +4,15 @@ import { v4 as uuidv4 } from 'uuid';
 import { Decimal } from 'decimal.js';
 import { documentSequenceRepository } from './documentSequence.repository.js';
 
+export type PurchaseMode = 'RATE' | 'FINE_TO_FINE';
+
 export interface PurchaseBillRecord {
   id: string;
   purchase_number: string;
   supplier_id: string;
   purchase_date: string;
   supplier_invoice_number: string | null;
+  purchase_mode?: PurchaseMode;
 
   subtotal: number;
   discount_amount: number;
@@ -21,6 +24,8 @@ export interface PurchaseBillRecord {
   round_off: number;
   grand_total: number;
   exchange_amount?: number;
+  exchange_gold_fine?: number;
+  exchange_silver_fine?: number;
   gold_rate_cut_weight?: number;
   gold_rate_cut_rate?: number;
   gold_rate_cut_amount?: number;
@@ -106,6 +111,12 @@ export interface PurchaseBillPaymentRecord {
 export interface PurchaseBillDetailsRecord extends PurchaseBillRecord {
   items: PurchaseBillItemRecord[];
   payments: PurchaseBillPaymentRecord[];
+  previous_balance?: number;
+  closing_balance?: number;
+  previous_gold_balance?: number;
+  closing_gold_balance?: number;
+  previous_silver_balance?: number;
+  closing_silver_balance?: number;
 }
 
 export interface PurchaseQueryParams {
@@ -133,6 +144,7 @@ export class PurchaseRepository {
     supplier_id: string;
     purchase_date?: string;
     supplier_invoice_number?: string | null;
+    purchase_mode?: PurchaseMode;
     subtotal?: number;
     discount_amount?: number;
     taxable_amount?: number;
@@ -141,6 +153,8 @@ export class PurchaseRepository {
     round_off?: number;
     grand_total?: number;
     exchange_amount?: number;
+    exchange_gold_fine?: number;
+    exchange_silver_fine?: number;
     gold_rate_cut_weight?: number;
     gold_rate_cut_rate?: number;
     gold_rate_cut_amount?: number;
@@ -161,9 +175,10 @@ export class PurchaseRepository {
     const stmt = db.prepare(`
       INSERT INTO purchase_bills (
         id, purchase_number, supplier_id, purchase_date, supplier_invoice_number,
+        purchase_mode,
         subtotal, discount_amount, taxable_amount,
         gst_rate, gst_amount, round_off, grand_total,
-        exchange_amount,
+        exchange_amount, exchange_gold_fine, exchange_silver_fine,
         gold_rate_cut_weight, gold_rate_cut_rate, gold_rate_cut_amount,
         silver_rate_cut_weight, silver_rate_cut_rate, silver_rate_cut_amount,
         rate_cut_adjustment, net_payable,
@@ -171,9 +186,10 @@ export class PurchaseRepository {
         created_by, created_at, updated_at
       ) VALUES (
         ?, ?, ?, IFNULL(?, date('now')), ?,
+        ?,
         ?, ?, ?,
         ?, ?, ?, ?,
-        ?,
+        ?, ?, ?,
         ?, ?, ?,
         ?, ?, ?,
         ?, ?,
@@ -188,6 +204,7 @@ export class PurchaseRepository {
       data.supplier_id,
       data.purchase_date ?? null,
       data.supplier_invoice_number ?? null,
+      data.purchase_mode ?? 'RATE',
       data.subtotal ?? 0.0,
       data.discount_amount ?? 0.0,
       data.taxable_amount ?? 0.0,
@@ -196,6 +213,8 @@ export class PurchaseRepository {
       data.round_off ?? 0.0,
       data.grand_total ?? 0.0,
       data.exchange_amount ?? 0.0,
+      data.exchange_gold_fine ?? 0.0,
+      data.exchange_silver_fine ?? 0.0,
       data.gold_rate_cut_weight ?? 0.0,
       data.gold_rate_cut_rate ?? 0.0,
       data.gold_rate_cut_amount ?? 0.0,
@@ -281,6 +300,7 @@ export class PurchaseRepository {
       'supplier_id',
       'purchase_date',
       'supplier_invoice_number',
+      'purchase_mode',
       'subtotal',
       'discount_amount',
       'taxable_amount',
@@ -289,6 +309,8 @@ export class PurchaseRepository {
       'round_off',
       'grand_total',
       'exchange_amount',
+      'exchange_gold_fine',
+      'exchange_silver_fine',
       'gold_rate_cut_weight',
       'gold_rate_cut_rate',
       'gold_rate_cut_amount',

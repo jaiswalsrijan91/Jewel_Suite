@@ -26,40 +26,33 @@ export function toDecimal(val: number | string | Decimal | null | undefined): De
 }
 
 /**
- * Formats a weight value to at least the given decimal places (default 3),
- * preserving significant fractional milligrams and required trailing zeros.
- * E.g.
- * formatWeight(0.025) -> "0.025"
- * formatWeight(0.125) -> "0.125"
- * formatWeight(1.225) -> "1.225"
- * formatWeight(10.5) -> "10.500"
- * formatWeight(100.75) -> "100.750"
+ * Formats a weight value strictly to fixed decimal places (max 3 — 0.000 standard).
  */
 export function formatWeight(
   weight: number | string | Decimal | null | undefined,
   decimals: number = 3
 ): string {
+  const targetDp = Math.min(Math.max(0, decimals), 3);
   if (weight === null || weight === undefined || weight === '') {
-    return (0).toFixed(decimals);
+    return (0).toFixed(targetDp);
   }
   try {
     const d = toDecimal(weight);
-    if (d.isNaN()) return (0).toFixed(decimals);
-    const dp = Math.max(decimals, Math.min(d.decimalPlaces(), 6));
-    return d.toFixed(dp);
+    if (d.isNaN()) return (0).toFixed(targetDp);
+    return d.toDecimalPlaces(targetDp, Decimal.ROUND_HALF_UP).toFixed(targetDp);
   } catch {
-    return (0).toFixed(decimals);
+    return (0).toFixed(targetDp);
   }
 }
 
 /**
- * Formats fine weight with bullion purity precision (at least 4 decimals).
+ * Formats fine weight strictly to 3 decimal places (0.000 standard).
  */
 export function formatFineWeight(
   fineWeight: number | string | Decimal | null | undefined,
-  decimals: number = 4
+  decimals: number = 3
 ): string {
-  return formatWeight(fineWeight, decimals);
+  return formatWeight(fineWeight, Math.min(decimals, 3));
 }
 
 /**

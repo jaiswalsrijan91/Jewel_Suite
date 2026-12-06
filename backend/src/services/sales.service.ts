@@ -165,6 +165,12 @@ export const updateSalesInvoiceSchema = baseCreateSalesInvoiceSchema.partial();
 
 export interface CombinedSalesInvoiceDetails extends SalesInvoiceDetailsRecord {
   exchange?: ExchangeTransactionDetailsRecord | null;
+  previous_balance?: number;
+  closing_balance?: number;
+  previous_gold_balance?: number;
+  closing_gold_balance?: number;
+  previous_silver_balance?: number;
+  closing_silver_balance?: number;
 }
 
 export class SalesService {
@@ -1095,15 +1101,22 @@ export class SalesService {
       }
 
       // 6. Dual Khata: Update Customer Metal Khata (party_metal_ledger_entries)
-      //    - Wholesale Fine-to-Fine bills (grand_total=0, exchange_amount=0, net_payable=0):
-      //      DEBIT sale fine weight, CREDIT exchange return fine weight, CREDIT/DEBIT metal tender!
+      //    - Wholesale Fine-to-Fine bills (all sale items have rate_per_gram === 0, with or without Bhav-Cut / Labour):
+      //      6a) DEBIT sale fine weight,
+      //      6b) CREDIT exchange return fine weight,
+      //      6c) CREDIT/DEBIT manual metal tenders,
+      //      6d) CREDIT/DEBIT gold_rate_cut_weight / silver_rate_cut_weight converted into ₹ Currency Baaki!
       //    - Retail currency bills: ONLY pure Metal-to-Metal tenders (amount === 0 && metal_weight > 0) touch Metal Khata (no double-counting with Money Khata!).
       {
         const db = getDb();
+        const isWholesaleItemsZeroRate =
+          (updated.items || []).length > 0 &&
+          (updated.items || []).every((it) => Number(it.rate_per_gram || 0) === 0);
         const isFineToFineWholesale =
-          Number(updated.grand_total || 0) === 0 &&
-          Number(updated.exchange_amount || 0) === 0 &&
-          Number(updated.net_payable || 0) === 0;
+          isWholesaleItemsZeroRate ||
+          (Number(updated.grand_total || 0) === 0 &&
+            Number(updated.exchange_amount || 0) === 0 &&
+            Number(updated.net_payable || 0) === 0);
 
         if (isFineToFineWholesale) {
           // 6a. DEBIT customer metal khata for fine metal sold
@@ -1147,6 +1160,61 @@ export class SalesService {
                 reference_id: updated.id,
                 reference_number: updated.invoice_number,
                 description: `Old Metal Exchange Return (${exIt.item_name}) Fine Wt on ${updated.invoice_number}`,
+                created_by: userId || null,
+              });
+            }
+          }
+
+          // 6d. Wholesale Bhav-Cut (Auto Rate-Cut): settle the rate-cut weight out of Metal Khata since it has been converted into ₹ Currency Baaki!
+          const goldCutWt = Number(updated.gold_rate_cut_weight || 0);
+          const goldCutRate = Number(updated.gold_rate_cut_rate || 0);
+          if (Math.abs(goldCutWt) > 0.0005 && goldCutRate > 0) {
+            const goldMetalRow = db
+              .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' LIMIT 1`)
+              .get() as { id: string } | undefined;
+            if (goldMetalRow) {
+              financeRepository.createPartyMetalLedgerEntry({
+                party_type: PartyType.CUSTOMER,
+                party_id: updated.customer_id,
+                metal_id: goldMetalRow.id,
+                entry_type: MetalEntryType.SETTLEMENT,
+                debit_credit: goldCutWt > 0 ? DebitCredit.CREDIT : DebitCredit.DEBIT,
+                weight: Math.abs(goldCutWt),
+                purity_percent: 100,
+                fine_weight: Math.abs(goldCutWt),
+                valuation_rate: goldCutRate,
+                valuation_amount: Math.abs(Number(updated.gold_rate_cut_amount || 0)),
+                reference_type: 'SALES_INVOICE',
+                reference_id: updated.id,
+                reference_number: updated.invoice_number,
+                description: `Gold Bhav-Cut (${Math.abs(goldCutWt)}g @ ₹${goldCutRate}/g → Currency Baaki) on ${updated.invoice_number}`,
+                created_by: userId || null,
+              });
+            }
+          }
+
+          const silverCutWt = Number(updated.silver_rate_cut_weight || 0);
+          const silverCutRate = Number(updated.silver_rate_cut_rate || 0);
+          if (Math.abs(silverCutWt) > 0.0005 && silverCutRate > 0) {
+            const silverMetalRow = db
+              .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' LIMIT 1`)
+              .get() as { id: string } | undefined;
+            if (silverMetalRow) {
+              financeRepository.createPartyMetalLedgerEntry({
+                party_type: PartyType.CUSTOMER,
+                party_id: updated.customer_id,
+                metal_id: silverMetalRow.id,
+                entry_type: MetalEntryType.SETTLEMENT,
+                debit_credit: silverCutWt > 0 ? DebitCredit.CREDIT : DebitCredit.DEBIT,
+                weight: Math.abs(silverCutWt),
+                purity_percent: 100,
+                fine_weight: Math.abs(silverCutWt),
+                valuation_rate: silverCutRate,
+                valuation_amount: Math.abs(Number(updated.silver_rate_cut_amount || 0)),
+                reference_type: 'SALES_INVOICE',
+                reference_id: updated.id,
+                reference_number: updated.invoice_number,
+                description: `Silver Bhav-Cut (${Math.abs(silverCutWt)}g @ ₹${silverCutRate}/g → Currency Baaki) on ${updated.invoice_number}`,
                 created_by: userId || null,
               });
             }
@@ -1235,7 +1303,7 @@ export class SalesService {
       });
     }
 
-    return finalized;
+    return this.getInvoiceDetails(invoice.id);
   }
 
   cancelDraft(id: string, userId?: string): CombinedSalesInvoiceDetails {
@@ -1269,9 +1337,162 @@ export class SalesService {
     if (!invoice) throw new NotFoundError(`Sales invoice with ID '${id}' not found`);
 
     const exchange = exchangeRepository.findByInvoiceId(id);
+    const db = getDb();
+    const customer = customerRepository.findById(invoice.customer_id);
+    const liveCurrencyBal = Number(customer?.current_balance || 0);
+    const liveGoldBal = Number(customer?.gold_balance_grams || 0);
+    const liveSilverBal = Number(customer?.silver_balance_grams || 0);
+
+    let previous_balance = liveCurrencyBal;
+    let closing_balance = liveCurrencyBal;
+    let previous_gold_balance = liveGoldBal;
+    let closing_gold_balance = liveGoldBal;
+    let previous_silver_balance = liveSilverBal;
+    let closing_silver_balance = liveSilverBal;
+
+    if (invoice.status === 'FINALIZED') {
+      // Exact historical snapshot from immutable ledger_entries for this invoice
+      const curRows = db
+        .prepare(
+          `SELECT balance_before, balance_after FROM ledger_entries
+           WHERE party_type = 'CUSTOMER' AND party_id = ?
+             AND reference_type = 'SALES_INVOICE' AND reference_id = ?
+           ORDER BY created_at ASC, rowid ASC`
+        )
+        .all(invoice.customer_id, invoice.id) as Array<{ balance_before: number; balance_after: number }>;
+
+      if (curRows.length > 0) {
+        previous_balance = Number(curRows[0].balance_before || 0);
+        closing_balance = Number(curRows[curRows.length - 1].balance_after || 0);
+      } else {
+        const priorCur = db
+          .prepare(
+            `SELECT balance_after FROM ledger_entries
+             WHERE party_type = 'CUSTOMER' AND party_id = ? AND created_at <= ?
+             ORDER BY created_at DESC, rowid DESC LIMIT 1`
+          )
+          .get(invoice.customer_id, invoice.updated_at) as { balance_after: number } | undefined;
+        if (priorCur) {
+          previous_balance = Number(priorCur.balance_after || 0);
+          closing_balance = previous_balance;
+        } else {
+          const nextCur = db
+            .prepare(
+              `SELECT balance_before FROM ledger_entries
+               WHERE party_type = 'CUSTOMER' AND party_id = ? AND created_at > ?
+               ORDER BY created_at ASC, rowid ASC LIMIT 1`
+            )
+            .get(invoice.customer_id, invoice.updated_at) as { balance_before: number } | undefined;
+          if (nextCur) {
+            previous_balance = Number(nextCur.balance_before || 0);
+            closing_balance = previous_balance;
+          }
+        }
+      }
+
+      const resolveHistoricalMetal = (metalId: string, liveVal: number) => {
+        const mRows = db
+          .prepare(
+            `SELECT balance_before, balance_after FROM party_metal_ledger_entries
+             WHERE party_type = 'CUSTOMER' AND party_id = ? AND metal_id = ?
+               AND reference_type = 'SALES_INVOICE' AND reference_id = ?
+             ORDER BY created_at ASC, rowid ASC`
+          )
+          .all(invoice.customer_id, metalId, invoice.id) as Array<{ balance_before: number; balance_after: number }>;
+        if (mRows.length > 0) {
+          return {
+            prev: Number(mRows[0].balance_before || 0),
+            close: Number(mRows[mRows.length - 1].balance_after || 0),
+          };
+        }
+        const priorM = db
+          .prepare(
+            `SELECT balance_after FROM party_metal_ledger_entries
+             WHERE party_type = 'CUSTOMER' AND party_id = ? AND metal_id = ? AND created_at <= ?
+             ORDER BY created_at DESC, rowid DESC LIMIT 1`
+          )
+          .get(invoice.customer_id, metalId, invoice.updated_at) as { balance_after: number } | undefined;
+        if (priorM) {
+          const v = Number(priorM.balance_after || 0);
+          return { prev: v, close: v };
+        }
+        const nextM = db
+          .prepare(
+            `SELECT balance_before FROM party_metal_ledger_entries
+             WHERE party_type = 'CUSTOMER' AND party_id = ? AND metal_id = ? AND created_at > ?
+             ORDER BY created_at ASC, rowid ASC LIMIT 1`
+          )
+          .get(invoice.customer_id, metalId, invoice.updated_at) as { balance_before: number } | undefined;
+        if (nextM) {
+          const v = Number(nextM.balance_before || 0);
+          return { prev: v, close: v };
+        }
+        return { prev: liveVal, close: liveVal };
+      };
+
+      const goldMetal = db
+        .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'GOLD' OR UPPER(name) LIKE '%GOLD%' LIMIT 1`)
+        .get() as { id: string } | undefined;
+      if (goldMetal) {
+        const gSnap = resolveHistoricalMetal(goldMetal.id, liveGoldBal);
+        previous_gold_balance = gSnap.prev;
+        closing_gold_balance = gSnap.close;
+      }
+
+      const silverMetal = db
+        .prepare(`SELECT id FROM metals WHERE UPPER(code) = 'SILVER' OR UPPER(name) LIKE '%SILVER%' LIMIT 1`)
+        .get() as { id: string } | undefined;
+      if (silverMetal) {
+        const sSnap = resolveHistoricalMetal(silverMetal.id, liveSilverBal);
+        previous_silver_balance = sSnap.prev;
+        closing_silver_balance = sSnap.close;
+      }
+    } else if (invoice.status === 'DRAFT') {
+      // Preview closing balance if this DRAFT were finalized now
+      const netPay = Number(invoice.net_payable ?? invoice.grand_total ?? 0);
+      const paidAmt = Number(invoice.amount_paid || 0);
+      const billCurrencyDelta = netPay < 0 ? netPay + paidAmt : netPay - paidAmt;
+      closing_balance = Number((previous_balance + billCurrencyDelta).toFixed(2));
+
+      const isWholesaleZeroRate =
+        (invoice.items || []).length > 0 &&
+        (invoice.items || []).every((it) => Number(it.rate_per_gram || 0) === 0);
+      if (isWholesaleZeroRate) {
+        const gSale = (invoice.items || [])
+          .filter((it) => !(it.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, it) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+        const sSale = (invoice.items || [])
+          .filter((it) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, it) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+        const gEx = (exchange?.items || [])
+          .filter((ex) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, ex) => s + Number(ex.fine_weight || 0), 0);
+        const sEx = (exchange?.items || [])
+          .filter((ex) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
+          .reduce((s, ex) => s + Number(ex.fine_weight || 0), 0);
+        const gPay = (invoice.payments || [])
+          .filter((p) => p.payment_mode === 'GOLD')
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        const sPay = (invoice.payments || [])
+          .filter((p) => p.payment_mode === 'SILVER')
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        const gCut = Number(invoice.gold_rate_cut_rate || 0) > 0 ? Number(invoice.gold_rate_cut_weight || 0) : 0;
+        const sCut = Number(invoice.silver_rate_cut_rate || 0) > 0 ? Number(invoice.silver_rate_cut_weight || 0) : 0;
+
+        closing_gold_balance = Number((previous_gold_balance + gSale - gEx - gPay - gCut).toFixed(4));
+        closing_silver_balance = Number((previous_silver_balance + sSale - sEx - sPay - sCut).toFixed(4));
+      }
+    }
+
     return {
       ...invoice,
       exchange,
+      previous_balance,
+      closing_balance,
+      previous_gold_balance,
+      closing_gold_balance,
+      previous_silver_balance,
+      closing_silver_balance,
     };
   }
 

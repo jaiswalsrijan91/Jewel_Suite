@@ -48,6 +48,19 @@ Section "Install"
   SetOutPath "$INSTDIR"
   InitPluginsDir
 
+  ; If existing Jewel Suite data is found on this PC, ask at install time whether to wipe for a fresh NIL start or keep it
+  ${IfNot} ${Silent}
+    ${If} ${FileExists} "$LOCALAPPDATA\JewelSuite\*.*"
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
+        "Existing Jewel Suite business data (database, bills, khata, stock) was found on this computer.$\r$\n$\r$\nDo you want to DELETE all old data and start completely FRESH (NIL)?$\r$\n$\r$\nClick YES to delete all old data (Fresh NIL Start).$\r$\nClick NO to keep existing data safe (Update / Reinstall)." \
+        /SD IDNO IDNO skip_install_data_wipe
+      RMDir /r "$LOCALAPPDATA\JewelSuite"
+      RMDir /r "$APPDATA\jewel-suite-desktop"
+      RMDir /r "$APPDATA\Jewel Suite ERP"
+      skip_install_data_wipe:
+    ${EndIf}
+  ${EndIf}
+
   ; Extract bundled application files
   !insertmacro extractEmbeddedAppPackage
 
@@ -75,8 +88,19 @@ Section "Uninstall"
   Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
   Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
 
-  ; Remove installed application binaries (preserves %LOCALAPPDATA%\JewelSuite DB & license data)
+  ; Remove installed application binaries
   RMDir /r "$INSTDIR"
+
+  ; Ask user whether to also permanently delete all business data (default: NO = safe)
+  ${IfNot} ${Silent}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 \
+      "Do you also want to permanently delete all Jewel Suite business data (database, bills, khata, stock, backups & license)?$\r$\n$\r$\nClick YES for a complete clean reset (all data will be NIL on next install).$\r$\nClick NO to keep your business data safe." \
+      /SD IDNO IDNO skip_data_delete
+    RMDir /r "$LOCALAPPDATA\JewelSuite"
+    RMDir /r "$APPDATA\jewel-suite-desktop"
+    RMDir /r "$APPDATA\Jewel Suite ERP"
+    skip_data_delete:
+  ${EndIf}
 
   ; Clean registry entries
   DeleteRegKey HKCU "${UNINSTALL_REGISTRY_KEY}"

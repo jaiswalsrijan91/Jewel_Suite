@@ -2598,11 +2598,20 @@
   .print-items-table {
     min-width: 100% !important;
     width: 100% !important;
-    font-size: 0.65rem !important;
+    font-size: 0.72rem !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
   }
-  .print-items-table th,
+  .print-items-table th {
+    padding: 4px 3px !important;
+    font-weight: 800 !important;
+    color: #000000 !important;
+    border-color: #000000 !important;
+  }
   .print-items-table td {
-    padding: 3px 3px !important;
+    padding: 4px 3px !important;
+    font-weight: 700 !important;
+    color: #000000 !important;
   }
   .no-print {
     display: none !important;
@@ -3409,9 +3418,10 @@
   gap: 0.25rem;
   width: 100%;
   max-width: 100%;
-  padding: 0.15rem 0.35rem;
+  min-width: 0;
+  padding: 0.22rem 0.5rem;
   border-radius: 9999px;
-  font-size: 0.62rem;
+  font-size: 0.64rem;
   font-weight: 700;
   cursor: pointer;
   border: 1px solid var(--border-default, #334155);
@@ -3419,7 +3429,14 @@
   color: var(--text-muted, #94a3b8);
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   white-space: nowrap;
-  max-width: 100%;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.auto-mode-pill-btn .auto-label-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .auto-mode-pill-btn:hover {
@@ -3431,20 +3448,21 @@
 .auto-mode-pill-btn.gold-auto.active {
   background: linear-gradient(135deg, rgba(212, 175, 55, 0.24) 0%, rgba(212, 175, 55, 0.12) 100%);
   border-color: #d4af37;
-  color: #fbbf24;
-  box-shadow: 0 0 10px rgba(212, 175, 55, 0.3);
+  color: #b45309;
+  box-shadow: 0 0 8px rgba(212, 175, 55, 0.28);
 }
 
 .auto-mode-pill-btn.silver-auto.active {
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.24) 0%, rgba(239, 68, 68, 0.12) 100%);
+  background: linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(239, 68, 68, 0.1) 100%);
   border-color: #ef4444;
-  color: #fca5a5;
-  box-shadow: 0 0 10px rgba(239, 68, 68, 0.3);
+  color: #dc2626;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.28);
 }
 
 .auto-dot-icon {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   line-height: 1;
+  flex-shrink: 0;
 }
 
 /* ==========================================================================

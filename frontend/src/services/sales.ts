@@ -109,6 +109,12 @@ export interface SalesInvoiceDetails extends SalesInvoice {
   payments?: SalesPaymentRecord[];
   exchanges?: any[];
   exchange?: any;
+  previous_balance?: number;
+  closing_balance?: number;
+  previous_gold_balance?: number;
+  closing_gold_balance?: number;
+  previous_silver_balance?: number;
+  closing_silver_balance?: number;
 }
 
 export const salesApi = {

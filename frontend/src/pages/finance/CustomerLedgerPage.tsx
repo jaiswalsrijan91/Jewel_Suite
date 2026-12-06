@@ -332,7 +332,7 @@ export const CustomerLedgerPage: React.FC = () => {
               <Coins size={16} className="text-gold" />
             </div>
             <div className="finance-card-value text-gold">
-              {(metalBalances.find((m) => m.metal_code === 'GOLD')?.balance_grams ?? 0).toFixed(4)} g
+              {(metalBalances.find((m) => m.metal_code === 'GOLD')?.balance_grams ?? 0).toFixed(3)} g
             </div>
             <div className="finance-card-sub">
               {(metalBalances.find((m) => m.metal_code === 'GOLD')?.balance_grams ?? 0) > 0
@@ -535,17 +535,17 @@ export const CustomerLedgerPage: React.FC = () => {
                       <td>
                         <div>{row.description}</div>
                         <span style={{ fontSize: '0.75rem', color: '#8e95a5' }}>
-                          Type: {row.entry_type} • Fine Wt: {row.fine_weight.toFixed(4)}g
+                          Type: {row.entry_type} • Fine Wt: {row.fine_weight.toFixed(3)}g
                         </span>
                       </td>
                       <td className="debit-text" style={{ fontFamily: 'monospace', fontWeight: 600 }}>
-                        {row.debit_credit === 'DEBIT' ? `${row.weight.toFixed(4)} g` : '-'}
+                        {row.debit_credit === 'DEBIT' ? `${row.weight.toFixed(3)} g` : '-'}
                       </td>
                       <td className="credit-text" style={{ fontFamily: 'monospace', fontWeight: 600 }}>
-                        {row.debit_credit === 'CREDIT' ? `${row.weight.toFixed(4)} g` : '-'}
+                        {row.debit_credit === 'CREDIT' ? `${row.weight.toFixed(3)} g` : '-'}
                       </td>
                       <td className="balance-text" style={{ fontFamily: 'monospace', fontWeight: 700 }}>
-                        {row.balance_after > 0 ? `+${row.balance_after.toFixed(4)} g (Dr)` : row.balance_after < 0 ? `${row.balance_after.toFixed(4)} g (Cr)` : '0.0000 g'}
+                        {row.balance_after > 0 ? `+${row.balance_after.toFixed(3)} g (Dr)` : row.balance_after < 0 ? `${row.balance_after.toFixed(3)} g (Cr)` : '0.000 g'}
                       </td>
                       <td>
                         {row.valuation_rate > 0 ? (

@@ -129,9 +129,81 @@ nav, aside, main, article,
   text-transform: uppercase;
 }
 
+/* ==========================================================================
+   PRINTABLE BILL & VOUCHER BOLD TYPOGRAPHY (Screen Preview + A4 Print)
+   Ensures every invoice/voucher preview and paper printout is crisp & bold
+   ========================================================================== */
+.printable-tax-invoice,
+.printable-tax-invoice *,
+.invoice-print-container,
+.invoice-print-container * {
+  font-weight: 700 !important;
+}
+
+.printable-tax-invoice .text-muted,
+.printable-tax-invoice .tax-invoice-terms,
+.printable-tax-invoice .tax-invoice-terms *,
+.invoice-print-container .text-muted {
+  color: #111827 !important;
+}
+
+.printable-tax-invoice h1,
+.printable-tax-invoice h2,
+.printable-tax-invoice h3,
+.printable-tax-invoice h4,
+.printable-tax-invoice th,
+.printable-tax-invoice strong,
+.printable-tax-invoice b,
+.printable-tax-invoice .grand-total,
+.printable-tax-invoice .grand-total *,
+.printable-tax-invoice .ledger-row.balance,
+.printable-tax-invoice .ledger-row.balance *,
+.invoice-print-container h1,
+.invoice-print-container h2,
+.invoice-print-container h3,
+.invoice-print-container h4,
+.invoice-print-container th,
+.invoice-print-container strong,
+.invoice-print-container b,
+.invoice-print-container .grand-total-highlight,
+.invoice-print-container .grand-total-highlight * {
+  font-weight: 800 !important;
+}
+
 @media print {
   * {
     text-transform: uppercase !important;
+    font-weight: 700 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body,
+  p,
+  span,
+  td,
+  div,
+  li,
+  .text-muted,
+  .text-slate-600,
+  .text-slate-700 {
+    color: #000000 !important;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  th,
+  strong,
+  b,
+  .font-bold,
+  .font-semibold,
+  .grand-total,
+  .grand-total *,
+  .grand-total-highlight,
+  .grand-total-highlight *,
+  .ledger-row.balance,
+  .ledger-row.balance * {
+    font-weight: 800 !important;
   }
 }
 

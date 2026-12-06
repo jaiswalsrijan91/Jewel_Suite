@@ -653,7 +653,7 @@ export const MetalStockInwardPage: React.FC = () => {
                       Number(it.less_weight || 0).toFixed(3),
                       Number(it.net_weight || 0).toFixed(3),
                       Number(it.tunch_percent || 0).toFixed(2),
-                      Number(it.fine_weight || 0).toFixed(4),
+                      Number(it.fine_weight || 0).toFixed(3),
                       it.status || '-',
                     ]),
                   })
@@ -682,7 +682,7 @@ export const MetalStockInwardPage: React.FC = () => {
                       Number(it.less_weight || 0).toFixed(3),
                       Number(it.net_weight || 0).toFixed(3),
                       Number(it.tunch_percent || 0).toFixed(2),
-                      Number(it.fine_weight || 0).toFixed(4),
+                      Number(it.fine_weight || 0).toFixed(3),
                       it.status || '-',
                     ]),
                   })

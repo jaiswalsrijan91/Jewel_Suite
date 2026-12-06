@@ -209,10 +209,11 @@ export function exportToPdf(opts: UniversalExportOptions): void {
     * { box-sizing: border-box; }
     body {
       font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
-      color: #111827;
+      color: #000000;
       margin: 0;
       padding: 0;
-      font-size: 10.5px;
+      font-size: 11px;
+      font-weight: 700;
       line-height: 1.35;
     }
     .doc-header {
@@ -293,19 +294,21 @@ export function exportToPdf(opts: UniversalExportOptions): void {
     }
     th {
       background: #f3f4f6;
-      color: #1f2937;
-      font-weight: 700;
+      color: #000000;
+      font-weight: 800;
       text-transform: uppercase;
-      font-size: 8.5px;
+      font-size: 9px;
       letter-spacing: 0.03em;
-      border: 1px solid #d1d5db;
+      border: 1px solid #9ca3af;
       padding: 5px 6px;
       white-space: nowrap;
     }
     td {
-      border: 1px solid #e5e7eb;
+      border: 1px solid #d1d5db;
       padding: 4px 6px;
       vertical-align: top;
+      font-weight: 700;
+      color: #000000;
     }
     tbody tr:nth-child(even) {
       background: #fcfcfd;
@@ -437,7 +440,7 @@ export function exportSalesInvoiceToExcel(invoice: any, shopProfile?: any): void
       Number(it.tunch_percent || 0).toFixed(2),
       Number(it.badla_percent || 0).toFixed(2),
       Number(it.wastage_percent || 0).toFixed(2),
-      Number(it.billable_weight ?? it.fine_weight ?? 0).toFixed(4),
+      Number(it.billable_weight ?? it.fine_weight ?? 0).toFixed(3),
       fmtInrPlain(it.rate_per_gram ?? it.metal_rate),
       fmtInrPlain(it.making_charge ?? it.making_charges),
       fmtInrPlain(it.item_amount ?? it.item_total),
@@ -467,7 +470,7 @@ export function exportSalesInvoiceToExcel(invoice: any, shopProfile?: any): void
         Number(ex.less_weight || 0).toFixed(3),
         Number(ex.net_weight || 0).toFixed(3),
         Number(ex.tunch_percent || 0).toFixed(2),
-        Number(ex.fine_weight || 0).toFixed(4),
+        Number(ex.fine_weight || 0).toFixed(3),
         fmtInrPlain(ex.exchange_rate),
         fmtInrPlain(ex.exchange_value),
       ]),
@@ -484,13 +487,26 @@ export function exportSalesInvoiceToExcel(invoice: any, shopProfile?: any): void
         { header: 'Reference / Account' },
         { header: 'Amount (₹)', align: 'right' },
       ],
-      rows: invoice.payments.map((p: any) => [
-        p.payment_mode || '',
-        p.metal_weight ? Number(p.metal_weight).toFixed(3) : '-',
-        p.metal_rate ? fmtInrPlain(p.metal_rate) : '-',
-        p.received_in || p.reference_number || '-',
-        fmtInrPlain(p.amount),
-      ]),
+      rows: invoice.payments.map((p: any) => {
+        const isMetalPay = p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER';
+        const rawRate = Number(p.metal_rate || 0);
+        const noteRate =
+          isMetalPay && rawRate <= 0 && p.notes
+            ? Number((p.notes.match(/@\s*₹?\s*([0-9,]+(?:\.[0-9]+)?)\s*\/g/i)?.[1] || '0').replace(/,/g, ''))
+            : 0;
+        const effRate = rawRate > 0 ? rawRate : noteRate;
+        const effAmt =
+          isMetalPay && Number(p.amount || 0) === 0 && Number(p.metal_weight || 0) > 0 && effRate > 0
+            ? Math.round(Number(p.metal_weight) * effRate * 100) / 100
+            : Number(p.amount || 0);
+        return [
+          p.payment_mode || '',
+          p.metal_weight ? Number(p.metal_weight).toFixed(3) : '-',
+          effRate > 0 ? fmtInrPlain(effRate) : '-',
+          p.received_in || p.reference_number || '-',
+          fmtInrPlain(effAmt),
+        ];
+      }),
     });
   }
 
@@ -509,6 +525,12 @@ export function exportSalesInvoiceToExcel(invoice: any, shopProfile?: any): void
       { label: 'Net Payable (₹)', value: fmtInrPlain(invoice.net_payable ?? invoice.grand_total) },
       { label: 'Paid (₹)', value: fmtInrPlain(invoice.amount_paid) },
       { label: 'Balance (₹)', value: fmtInrPlain(invoice.balance_amount) },
+      ...(invoice.previous_balance !== undefined
+        ? [{ label: 'Pichla Baaki (₹)', value: fmtInrPlain(invoice.previous_balance) }]
+        : []),
+      ...(invoice.closing_balance !== undefined
+        ? [{ label: 'Kul Baaki (₹)', value: fmtInrPlain(invoice.closing_balance) }]
+        : []),
     ],
     sections,
   });
@@ -519,35 +541,62 @@ export function exportSalesInvoiceToExcel(invoice: any, shopProfile?: any): void
  */
 export function exportPurchaseBillToExcel(bill: any, shopProfile?: any): void {
   const hasGst = Number(bill.gst_rate || 0) > 0 || Number(bill.gst_amount || 0) > 0;
+  const isFineToFine = (bill.purchase_mode || 'RATE') === 'FINE_TO_FINE';
   const sections: ExportSection[] = [
     {
-      title: 'PURCHASE ITEMS',
-      columns: [
-        { header: '#' },
-        { header: 'Product / Description' },
-        { header: 'Metal' },
-        { header: 'Gross (g)', align: 'right' },
-        { header: 'Less (g)', align: 'right' },
-        { header: 'Net (g)', align: 'right' },
-        { header: 'Tunch %', align: 'right' },
-        { header: 'Fine Wt (g)', align: 'right' },
-        { header: 'Rate/g (₹)', align: 'right' },
-        { header: 'Making (₹)', align: 'right' },
-        { header: 'Amount (₹)', align: 'right' },
-      ],
-      rows: (bill.items || []).map((it: any, idx: number) => [
-        idx + 1,
-        it.item_name || it.product_name || 'Item',
-        it.metal_name || '',
-        Number(it.gross_weight || 0).toFixed(3),
-        Number(it.less_weight || 0).toFixed(3),
-        Number(it.net_weight || 0).toFixed(3),
-        Number(it.tunch_percent || 0).toFixed(2),
-        Number(it.fine_weight || 0).toFixed(4),
-        fmtInrPlain(it.rate_per_gram),
-        fmtInrPlain(it.making_charge),
-        fmtInrPlain(it.item_amount),
-      ]),
+      title: isFineToFine ? 'PURCHASE ITEMS (FINE-TO-FINE METAL KHATA)' : 'PURCHASE ITEMS',
+      columns: isFineToFine
+        ? [
+            { header: '#' },
+            { header: 'Product / Description' },
+            { header: 'Metal' },
+            { header: 'Gross (g)', align: 'right' },
+            { header: 'Less (g)', align: 'right' },
+            { header: 'Net (g)', align: 'right' },
+            { header: 'Tunch %', align: 'right' },
+            { header: 'Billable Fine (g)', align: 'right' },
+            { header: 'Making / Labour (₹)', align: 'right' },
+          ]
+        : [
+            { header: '#' },
+            { header: 'Product / Description' },
+            { header: 'Metal' },
+            { header: 'Gross (g)', align: 'right' },
+            { header: 'Less (g)', align: 'right' },
+            { header: 'Net (g)', align: 'right' },
+            { header: 'Tunch %', align: 'right' },
+            { header: 'Fine Wt (g)', align: 'right' },
+            { header: 'Rate/g (₹)', align: 'right' },
+            { header: 'Making (₹)', align: 'right' },
+            { header: 'Amount (₹)', align: 'right' },
+          ],
+      rows: (bill.items || []).map((it: any, idx: number) =>
+        isFineToFine
+          ? [
+              idx + 1,
+              it.item_name || it.product_name || 'Item',
+              it.metal_name || '',
+              Number(it.gross_weight || 0).toFixed(3),
+              Number(it.less_weight || 0).toFixed(3),
+              Number(it.net_weight || 0).toFixed(3),
+              Number(it.tunch_percent || 0).toFixed(2),
+              Number(it.billable_weight ?? it.fine_weight ?? 0).toFixed(3),
+              fmtInrPlain(it.making_charge),
+            ]
+          : [
+              idx + 1,
+              it.item_name || it.product_name || 'Item',
+              it.metal_name || '',
+              Number(it.gross_weight || 0).toFixed(3),
+              Number(it.less_weight || 0).toFixed(3),
+              Number(it.net_weight || 0).toFixed(3),
+              Number(it.tunch_percent || 0).toFixed(2),
+              Number(it.fine_weight || 0).toFixed(3),
+              fmtInrPlain(it.rate_per_gram),
+              fmtInrPlain(it.making_charge),
+              fmtInrPlain(it.item_amount),
+            ]
+      ),
     },
   ];
 
@@ -569,22 +618,56 @@ export function exportPurchaseBillToExcel(bill: any, shopProfile?: any): void {
     });
   }
 
+  const totalGoldFine = (bill.items || [])
+    .filter((it: any) => !(it.metal_name || '').toUpperCase().includes('SILVER'))
+    .reduce((sum: number, it: any) => sum + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+  const totalSilverFine = (bill.items || [])
+    .filter((it: any) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+    .reduce((sum: number, it: any) => sum + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+
   exportToExcelCsv({
-    title: `Purchase Bill ${bill.purchase_number || ''}`,
-    subtitle: `Supplier: ${bill.supplier_name || ''} | Date: ${bill.purchase_date || ''} | Status: ${bill.status || ''}`,
+    title: `Purchase Bill ${bill.purchase_number || ''} ${isFineToFine ? '(Fine-to-Fine Metal Khata)' : ''}`.trim(),
+    subtitle: `Supplier: ${bill.supplier_name || ''} | Date: ${bill.purchase_date || ''} | Mode: ${isFineToFine ? 'FINE-TO-FINE' : 'RATE'} | Status: ${bill.status || ''}`,
     fileName: bill.purchase_number || 'Purchase_Bill',
     showShopHeader: hasGst,
     shopName: hasGst ? shopProfile?.name || 'Jewel Suite Store' : undefined,
     shopSubline: hasGst && shopProfile?.gstin ? `GSTIN: ${shopProfile.gstin}` : undefined,
-    summary: [
-      { label: 'Taxable (₹)', value: fmtInrPlain(bill.taxable_amount) },
-      { label: 'GST (₹)', value: fmtInrPlain(bill.gst_amount) },
-      { label: 'Exchange (₹)', value: fmtInrPlain(bill.exchange_amount) },
-      { label: 'Rate-Cut Adj (₹)', value: fmtInrPlain(bill.rate_cut_adjustment) },
-      { label: 'Net Payable (₹)', value: fmtInrPlain(bill.net_payable ?? bill.grand_total) },
-      { label: 'Paid (₹)', value: fmtInrPlain(bill.amount_paid) },
-      { label: 'Balance (₹)', value: fmtInrPlain(bill.balance_amount) },
-    ],
+    summary: isFineToFine
+      ? [
+          { label: 'Mode', value: 'FINE-TO-FINE (METAL KHATA)' },
+          ...(totalGoldFine > 0 ? [{ label: 'Gold Fine Inward (g)', value: `${totalGoldFine.toFixed(3)} g` }] : []),
+          ...(totalSilverFine > 0 ? [{ label: 'Silver Fine Inward (g)', value: `${totalSilverFine.toFixed(3)} g` }] : []),
+          ...(Number(bill.exchange_gold_fine || 0) > 0
+            ? [{ label: 'Gold Exchange Returned (g)', value: `${Number(bill.exchange_gold_fine).toFixed(3)} g` }]
+            : []),
+          ...(Number(bill.exchange_silver_fine || 0) > 0
+            ? [{ label: 'Silver Exchange Returned (g)', value: `${Number(bill.exchange_silver_fine).toFixed(3)} g` }]
+            : []),
+          { label: 'Labour / Making Payable (₹)', value: fmtInrPlain(bill.net_payable ?? bill.grand_total) },
+          { label: 'Labour Paid (₹)', value: fmtInrPlain(bill.amount_paid) },
+          { label: 'Labour Balance (₹)', value: fmtInrPlain(bill.balance_amount) },
+          ...(bill.previous_balance !== undefined
+            ? [{ label: 'Pichla Baaki (₹)', value: fmtInrPlain(bill.previous_balance) }]
+            : []),
+          ...(bill.closing_balance !== undefined
+            ? [{ label: 'Kul Baaki (₹)', value: fmtInrPlain(bill.closing_balance) }]
+            : []),
+        ]
+      : [
+          { label: 'Taxable (₹)', value: fmtInrPlain(bill.taxable_amount) },
+          { label: 'GST (₹)', value: fmtInrPlain(bill.gst_amount) },
+          { label: 'Exchange (₹)', value: fmtInrPlain(bill.exchange_amount) },
+          { label: 'Rate-Cut Adj (₹)', value: fmtInrPlain(bill.rate_cut_adjustment) },
+          { label: 'Net Payable (₹)', value: fmtInrPlain(bill.net_payable ?? bill.grand_total) },
+          { label: 'Paid (₹)', value: fmtInrPlain(bill.amount_paid) },
+          { label: 'Balance (₹)', value: fmtInrPlain(bill.balance_amount) },
+          ...(bill.previous_balance !== undefined
+            ? [{ label: 'Pichla Baaki (₹)', value: fmtInrPlain(bill.previous_balance) }]
+            : []),
+          ...(bill.closing_balance !== undefined
+            ? [{ label: 'Kul Baaki (₹)', value: fmtInrPlain(bill.closing_balance) }]
+            : []),
+        ],
     sections,
   });
 }

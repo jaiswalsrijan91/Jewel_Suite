@@ -395,6 +395,8 @@ export interface PurchaseBillPayment {
   created_at: string;
 }
 
+export type PurchaseMode = 'RATE' | 'FINE_TO_FINE';
+
 export interface PurchaseBill {
   id: string;
   purchase_number: string;
@@ -405,6 +407,7 @@ export interface PurchaseBill {
   supplier_gstin?: string | null;
   purchase_date: string;
   supplier_invoice_number: string | null;
+  purchase_mode?: PurchaseMode;
   subtotal: number;
   discount_amount: number;
   taxable_amount: number;
@@ -413,6 +416,8 @@ export interface PurchaseBill {
   round_off: number;
   grand_total: number;
   exchange_amount?: number;
+  exchange_gold_fine?: number;
+  exchange_silver_fine?: number;
   gold_rate_cut_weight?: number;
   gold_rate_cut_rate?: number;
   gold_rate_cut_amount?: number;
@@ -434,15 +439,24 @@ export interface PurchaseBill {
 export interface PurchaseBillDetails extends PurchaseBill {
   items: PurchaseBillItem[];
   payments: PurchaseBillPayment[];
+  previous_balance?: number;
+  closing_balance?: number;
+  previous_gold_balance?: number;
+  closing_gold_balance?: number;
+  previous_silver_balance?: number;
+  closing_silver_balance?: number;
 }
 
 export interface CreatePurchaseInput {
   supplier_id: string;
   purchase_date?: string;
   supplier_invoice_number?: string;
+  purchase_mode?: PurchaseMode;
   discount_amount?: number;
   gst_rate?: number;
   exchange_amount?: number;
+  exchange_gold_fine?: number;
+  exchange_silver_fine?: number;
   gold_rate_cut_weight?: number;
   gold_rate_cut_rate?: number;
   gold_rate_cut_amount?: number;
