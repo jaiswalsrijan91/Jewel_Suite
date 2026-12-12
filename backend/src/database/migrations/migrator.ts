@@ -66,9 +66,35 @@ export function runMigrations(customDb?: DatabaseType): MigrationResult {
     const filePath = path.join(migrationsDir, file);
     const sql = fs.readFileSync(filePath, 'utf-8');
 
-    // Run migration in an atomic transaction
+    // Run migration in an atomic transaction (with idempotent handling for ADD COLUMN)
     const executeMigration = db.transaction(() => {
-      db.exec(sql);
+      try {
+        db.exec(sql);
+      } catch (err: any) {
+        const msg = String(err?.message || '');
+        if (!msg.toLowerCase().includes('duplicate column name')) {
+          throw err;
+        }
+        // Fallback: execute statements individually so already-added columns are safely skipped
+        const statements = sql
+          .split(';')
+          .map((s) => s.trim())
+          .filter((s) => s.length > 0 && !s.split('\n').every((l) => !l.trim() || l.trim().startsWith('--')));
+        for (const stmt of statements) {
+          try {
+            db.exec(`${stmt};`);
+          } catch (stmtErr: any) {
+            const stmtMsg = String(stmtErr?.message || '');
+            if (
+              /alter\s+table[\s\S]+add\s+column/i.test(stmt) &&
+              stmtMsg.toLowerCase().includes('duplicate column name')
+            ) {
+              continue;
+            }
+            throw stmtErr;
+          }
+        }
+      }
       db.prepare('INSERT INTO schema_migrations (migration_name, applied_at) VALUES (?, datetime(\'now\'))').run(file);
     });
 

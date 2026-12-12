@@ -170,12 +170,71 @@ nav, aside, main, article,
   font-weight: 800 !important;
 }
 
+.print-only-extra-copy {
+  display: none;
+}
+
+#jewel-print-root {
+  display: none;
+}
+
 @media print {
+  html,
+  body,
+  #root {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+  }
+  body.jewel-clean-print-mode > *:not(#jewel-print-root) {
+    display: none !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root {
+    display: block !important;
+    visibility: visible !important;
+    position: static !important;
+    width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root * {
+    visibility: visible !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root .printable-tax-invoice,
+  body.jewel-clean-print-mode #jewel-print-root .printable-quotation-slip,
+  body.jewel-clean-print-mode #jewel-print-root .invoice-print-container {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
   * {
     text-transform: uppercase !important;
     font-weight: 700 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
+  }
+  .print-only-extra-copy {
+    display: block !important;
+    visibility: visible !important;
+    break-before: page !important;
+    page-break-before: always !important;
+    margin-top: 0 !important;
+    padding-top: 0 !important;
+  }
+  .print-only-extra-copy * {
+    visibility: visible !important;
   }
   body,
   p,
@@ -204,6 +263,75 @@ nav, aside, main, article,
   .ledger-row.balance,
   .ledger-row.balance * {
     font-weight: 800 !important;
+  }
+
+  /* A5 Half-Page Compact Print Layout */
+  body[data-print-size="A5"] .printable-tax-invoice,
+  body[data-print-size="A5"] .invoice-print-container,
+  body[data-print-size="A5"] .printable-quotation-slip {
+    font-size: 10px !important;
+    line-height: 1.25 !important;
+  }
+  body[data-print-size="A5"] .tax-invoice-shop-title {
+    font-size: 14px !important;
+  }
+  body[data-print-size="A5"] .print-items-table,
+  body[data-print-size="A5"] table {
+    font-size: 9px !important;
+  }
+  body[data-print-size="A5"] .print-items-table th,
+  body[data-print-size="A5"] .print-items-table td {
+    padding: 2px 2px !important;
+  }
+  body[data-print-size="A5"] .tax-invoice-sign-grid {
+    margin-top: 10px !important;
+  }
+
+  /* 80mm Thermal POS Roll Print Layout */
+  body[data-print-size="THERMAL"] .print-modal-backdrop,
+  body[data-print-size="THERMAL"] .print-modal-dialog,
+  body[data-print-size="THERMAL"] .printable-tax-invoice,
+  body[data-print-size="THERMAL"] .invoice-print-container,
+  body[data-print-size="THERMAL"] .printable-quotation-slip {
+    width: 76mm !important;
+    max-width: 76mm !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
+    font-size: 9.5px !important;
+    line-height: 1.25 !important;
+  }
+  body[data-print-size="THERMAL"] .tax-invoice-shop-title {
+    font-size: 13px !important;
+    margin-bottom: 2px !important;
+  }
+  body[data-print-size="THERMAL"] .tax-invoice-shop-tax-bar {
+    flex-direction: column !important;
+    gap: 1px !important;
+    font-size: 8.5px !important;
+  }
+  body[data-print-size="THERMAL"] .tax-invoice-meta-grid,
+  body[data-print-size="THERMAL"] .tax-invoice-bottom-grid,
+  body[data-print-size="THERMAL"] .tax-invoice-sign-grid {
+    display: flex !important;
+    flex-direction: column !important;
+    grid-template-columns: 1fr !important;
+    gap: 6px !important;
+  }
+  body[data-print-size="THERMAL"] .print-items-table,
+  body[data-print-size="THERMAL"] table {
+    font-size: 8px !important;
+    width: 100% !important;
+  }
+  body[data-print-size="THERMAL"] .print-items-table th,
+  body[data-print-size="THERMAL"] .print-items-table td {
+    padding: 2px 1px !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+  }
+  body[data-print-size="THERMAL"] .tax-invoice-terms {
+    font-size: 8px !important;
+    margin-top: 6px !important;
+    padding-top: 4px !important;
   }
 }
 

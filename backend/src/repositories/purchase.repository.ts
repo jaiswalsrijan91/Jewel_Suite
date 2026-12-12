@@ -80,9 +80,13 @@ export interface PurchaseBillItemRecord {
   fine_weight: number;
 
   wastage_percent: number;
+  badla_percent: number;
   wastage_weight: number;
   wastage_amount: number;
   making_charge: number;
+  making_rate: number;
+  making_charge_type: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces: number;
 
   rate_per_gram: number;
   metal_value: number;
@@ -445,9 +449,13 @@ export class PurchaseRepository {
     tunch_percent: number;
     fine_weight: number;
     wastage_percent?: number;
+    badla_percent?: number;
     wastage_weight?: number;
     wastage_amount?: number;
     making_charge?: number;
+    making_rate?: number;
+    making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+    pieces?: number;
     rate_per_gram: number;
     metal_value: number;
     item_amount: number;
@@ -461,14 +469,16 @@ export class PurchaseRepository {
       INSERT INTO purchase_bill_items (
         id, purchase_bill_id, product_id, metal_id, purity_id,
         tag_no, item_name, gross_weight, less_weight, net_weight,
-        tunch_percent, fine_weight, wastage_percent, wastage_weight,
-        wastage_amount, making_charge, rate_per_gram, metal_value,
+        tunch_percent, fine_weight, wastage_percent, badla_percent, wastage_weight,
+        wastage_amount, making_charge, making_rate, making_charge_type, pieces,
+        rate_per_gram, metal_value,
         item_amount, huid, notes, created_at
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
-        ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
+        ?, ?,
         ?, ?, ?, datetime('now')
       )
     `);
@@ -487,9 +497,13 @@ export class PurchaseRepository {
       itemData.tunch_percent,
       itemData.fine_weight,
       itemData.wastage_percent ?? 0.0,
+      itemData.badla_percent ?? 0.0,
       itemData.wastage_weight ?? 0.0,
       itemData.wastage_amount ?? 0.0,
       itemData.making_charge ?? 0.0,
+      itemData.making_rate ?? 0.0,
+      itemData.making_charge_type || 'PER_GRAM',
+      itemData.pieces ?? 1,
       itemData.rate_per_gram,
       itemData.metal_value,
       itemData.item_amount,
@@ -537,6 +551,11 @@ export class PurchaseRepository {
       const wastageWeightDec = new Decimal(r.wastage_weight || 0);
       return {
         ...r,
+        wastage_percent: r.wastage_percent ?? 0.0,
+        badla_percent: r.badla_percent ?? 0.0,
+        making_rate: r.making_rate ?? 0.0,
+        making_charge_type: (r.making_charge_type || 'PER_GRAM') as any,
+        pieces: r.pieces ?? 1,
         adjusted_fine_weight: !wastageWeightDec.isZero()
           ? Decimal.max(0, fineWeightDec.plus(wastageWeightDec)).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber()
           : r.fine_weight,

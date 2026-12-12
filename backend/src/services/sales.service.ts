@@ -319,12 +319,16 @@ export class SalesService {
             net_weight: calc.net_weight,
             tunch_percent: itemInput.tunch_percent,
             fine_weight: calc.fine_weight,
-            wastage_percent: toDecimal(calc.wastage_percent).plus(toDecimal(itemInput.badla_percent || 0)).toNumber(),
+            wastage_percent: itemInput.wastage_percent ?? 0,
+            badla_percent: itemInput.badla_percent ?? 0,
             wastage_weight: calc.wastage_weight,
             wastage_amount: calc.wastage_amount,
             rate_per_gram: itemInput.rate_per_gram,
             metal_value: calc.metal_value,
             making_charge: itemInput.making_charge,
+            making_rate: itemInput.making_rate ?? 0,
+            making_charge_type: itemInput.making_charge_type || 'PER_GRAM',
+            pieces: itemInput.pieces ?? 1,
             item_amount: calc.item_amount,
             huid: itemInput.huid,
             notes: itemInput.notes,
@@ -381,6 +385,11 @@ export class SalesService {
             net_weight: calc.net_weight,
             tunch_percent: exInput.tunch_percent,
             fine_weight: calc.billable_weight ?? calc.fine_weight,
+            badla_percent: exInput.badla_percent ?? 0,
+            wastage_percent: exInput.wastage_percent ?? 0,
+            making_rate: exInput.making_rate ?? 0,
+            making_charge_type: exInput.making_charge_type || 'PERCENTAGE',
+            pieces: exInput.pieces ?? 1,
             exchange_rate: exInput.exchange_rate ?? 0,
             metal_value: calc.metal_value,
             deduction_percent: calc.deduction_percent,
@@ -536,12 +545,16 @@ export class SalesService {
             net_weight: calc.net_weight,
             tunch_percent: itemInput.tunch_percent,
             fine_weight: calc.fine_weight,
-            wastage_percent: toDecimal(calc.wastage_percent).plus(toDecimal(itemInput.badla_percent || 0)).toNumber(),
+            wastage_percent: itemInput.wastage_percent ?? 0,
+            badla_percent: itemInput.badla_percent ?? 0,
             wastage_weight: calc.wastage_weight,
             wastage_amount: calc.wastage_amount,
             rate_per_gram: itemInput.rate_per_gram,
             metal_value: calc.metal_value,
             making_charge: itemInput.making_charge,
+            making_rate: itemInput.making_rate ?? 0,
+            making_charge_type: itemInput.making_charge_type || 'PER_GRAM',
+            pieces: itemInput.pieces ?? 1,
             item_amount: calc.item_amount,
             huid: itemInput.huid,
             notes: itemInput.notes,
@@ -617,6 +630,11 @@ export class SalesService {
               net_weight: calc.net_weight,
               tunch_percent: exInput.tunch_percent,
               fine_weight: calc.billable_weight ?? calc.fine_weight,
+              badla_percent: exInput.badla_percent ?? 0,
+              wastage_percent: exInput.wastage_percent ?? 0,
+              making_rate: exInput.making_rate ?? 0,
+              making_charge_type: exInput.making_charge_type || 'PERCENTAGE',
+              pieces: exInput.pieces ?? 1,
               exchange_rate: exInput.exchange_rate ?? 0,
               metal_value: calc.metal_value,
               deduction_percent: calc.deduction_percent,
@@ -1481,6 +1499,19 @@ export class SalesService {
 
         closing_gold_balance = Number((previous_gold_balance + gSale - gEx - gPay - gCut).toFixed(4));
         closing_silver_balance = Number((previous_silver_balance + sSale - sEx - sPay - sCut).toFixed(4));
+      } else {
+        const gPurePay = (invoice.payments || [])
+          .filter((p) => p.payment_mode === 'GOLD' && Number(p.amount || 0) === 0)
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        const sPurePay = (invoice.payments || [])
+          .filter((p) => p.payment_mode === 'SILVER' && Number(p.amount || 0) === 0)
+          .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+        if (gPurePay > 0) {
+          closing_gold_balance = Number((previous_gold_balance - gPurePay).toFixed(4));
+        }
+        if (sPurePay > 0) {
+          closing_silver_balance = Number((previous_silver_balance - sPurePay).toFixed(4));
+        }
       }
     }
 

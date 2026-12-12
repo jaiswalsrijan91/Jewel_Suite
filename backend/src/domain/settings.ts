@@ -139,6 +139,21 @@ export interface ShopReceivingAccount {
   is_active: boolean;
 }
 
+export interface BillPrintProfile {
+  show_logo: boolean;
+  show_shop_name: boolean;
+  show_address: boolean;
+  show_phone: boolean;
+  show_gstin: boolean;
+  show_pan: boolean;
+  show_customer_name: boolean;
+  show_customer_phone: boolean;
+  show_customer_address: boolean;
+  show_place_of_supply: boolean;
+  show_party_khata_summary: boolean;
+  show_footer_terms: boolean;
+}
+
 export interface PrintSettings {
   show_logo: boolean;
   show_shop_name: boolean;
@@ -146,6 +161,10 @@ export interface PrintSettings {
   show_phone: boolean;
   show_gstin: boolean;
   show_pan: boolean;
+  show_header_on_gst: boolean;
+  show_header_on_non_gst: boolean;
+  gst_profile: BillPrintProfile;
+  non_gst_profile: BillPrintProfile;
   invoice_footer: string;
   terms_and_conditions: string;
   customer_copy: boolean;

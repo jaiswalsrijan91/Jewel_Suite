@@ -516,15 +516,86 @@ export class SettingsService {
    * Printing Settings
    */
   getPrintSettings(): PrintSettings {
+    const rawFooter = settingRepository.get('print.invoice_footer');
+    const rawTerms = settingRepository.get('print.terms_and_conditions');
+    const legacyShowLogo = settingRepository.getBoolean('print.show_logo', true);
+    const legacyShowName = settingRepository.getBoolean('print.show_shop_name', true);
+    const legacyShowAddr = settingRepository.getBoolean('print.show_address', true);
+    const legacyShowPhone = settingRepository.getBoolean('print.show_phone', true);
+    const legacyShowGstin = settingRepository.getBoolean('print.show_gstin', true);
+    const legacyShowPan = settingRepository.getBoolean('print.show_pan', true);
+    const legacyShowHeaderGst = settingRepository.getBoolean('print.show_header_on_gst', true);
+    const legacyShowHeaderNonGst = settingRepository.getBoolean('print.show_header_on_non_gst', true);
+
+    const defaultGstProfile = {
+      show_logo: legacyShowHeaderGst && legacyShowLogo,
+      show_shop_name: legacyShowHeaderGst && legacyShowName,
+      show_address: legacyShowHeaderGst && legacyShowAddr,
+      show_phone: legacyShowHeaderGst && legacyShowPhone,
+      show_gstin: legacyShowHeaderGst && legacyShowGstin,
+      show_pan: legacyShowHeaderGst && legacyShowPan,
+      show_customer_name: true,
+      show_customer_phone: true,
+      show_customer_address: true,
+      show_place_of_supply: true,
+      show_party_khata_summary: true,
+      show_footer_terms: true,
+    };
+
+    const defaultNonGstProfile = {
+      show_logo: false,
+      show_shop_name: legacyShowHeaderNonGst,
+      show_address: false,
+      show_phone: legacyShowHeaderNonGst,
+      show_gstin: false,
+      show_pan: false,
+      show_customer_name: true,
+      show_customer_phone: true,
+      show_customer_address: true,
+      show_place_of_supply: false,
+      show_party_khata_summary: true,
+      show_footer_terms: true,
+    };
+
+    const storedGst = settingRepository.getJson<Partial<typeof defaultGstProfile>>('print.gst_profile', {});
+    const storedNonGst = settingRepository.getJson<Partial<typeof defaultNonGstProfile>>('print.non_gst_profile', {});
+
+    const gst_profile = { ...defaultGstProfile, ...(storedGst || {}) };
+    const non_gst_profile = { ...defaultNonGstProfile, ...(storedNonGst || {}) };
+
     return {
-      show_logo: settingRepository.getBoolean('print.show_logo', true),
-      show_shop_name: settingRepository.getBoolean('print.show_shop_name', true),
-      show_address: settingRepository.getBoolean('print.show_address', true),
-      show_phone: settingRepository.getBoolean('print.show_phone', true),
-      show_gstin: settingRepository.getBoolean('print.show_gstin', true),
-      show_pan: settingRepository.getBoolean('print.show_pan', true),
-      invoice_footer: settingRepository.get('print.invoice_footer') || 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
-      terms_and_conditions: settingRepository.get('print.terms_and_conditions') || '1. All jewellery tested for gold purity.\n2. Making charges are non-refundable.\n3. Return / Exchange within 7 days with original invoice.',
+      show_logo: gst_profile.show_logo,
+      show_shop_name: gst_profile.show_shop_name,
+      show_address: gst_profile.show_address,
+      show_phone: gst_profile.show_phone,
+      show_gstin: gst_profile.show_gstin,
+      show_pan: gst_profile.show_pan,
+      show_header_on_gst: Boolean(
+        gst_profile.show_logo ||
+          gst_profile.show_shop_name ||
+          gst_profile.show_address ||
+          gst_profile.show_phone ||
+          gst_profile.show_gstin ||
+          gst_profile.show_pan
+      ),
+      show_header_on_non_gst: Boolean(
+        non_gst_profile.show_logo ||
+          non_gst_profile.show_shop_name ||
+          non_gst_profile.show_address ||
+          non_gst_profile.show_phone ||
+          non_gst_profile.show_gstin ||
+          non_gst_profile.show_pan
+      ),
+      gst_profile,
+      non_gst_profile,
+      invoice_footer:
+        rawFooter !== null && rawFooter !== undefined
+          ? rawFooter
+          : 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
+      terms_and_conditions:
+        rawTerms !== null && rawTerms !== undefined
+          ? rawTerms
+          : '1. All jewellery tested for gold purity.\n2. Making charges are non-refundable.\n3. Return / Exchange within 7 days with original invoice.',
       customer_copy: settingRepository.getBoolean('print.customer_copy', true),
       shop_copy: settingRepository.getBoolean('print.shop_copy', true),
       page_size: (settingRepository.get('print.page_size') || 'A4') as PageSize,
@@ -532,12 +603,33 @@ export class SettingsService {
   }
 
   updatePrintSettings(data: Partial<PrintSettings>, userId?: string): PrintSettings {
-    if (data.show_logo !== undefined) settingRepository.set('print.show_logo', data.show_logo ? 'true' : 'false');
-    if (data.show_shop_name !== undefined) settingRepository.set('print.show_shop_name', data.show_shop_name ? 'true' : 'false');
-    if (data.show_address !== undefined) settingRepository.set('print.show_address', data.show_address ? 'true' : 'false');
-    if (data.show_phone !== undefined) settingRepository.set('print.show_phone', data.show_phone ? 'true' : 'false');
-    if (data.show_gstin !== undefined) settingRepository.set('print.show_gstin', data.show_gstin ? 'true' : 'false');
-    if (data.show_pan !== undefined) settingRepository.set('print.show_pan', data.show_pan ? 'true' : 'false');
+    const current = this.getPrintSettings();
+
+    if (data.gst_profile !== undefined) {
+      const mergedGst = { ...current.gst_profile, ...data.gst_profile };
+      settingRepository.setJson('print.gst_profile', mergedGst);
+      settingRepository.set('print.show_logo', mergedGst.show_logo ? 'true' : 'false');
+      settingRepository.set('print.show_shop_name', mergedGst.show_shop_name ? 'true' : 'false');
+      settingRepository.set('print.show_address', mergedGst.show_address ? 'true' : 'false');
+      settingRepository.set('print.show_phone', mergedGst.show_phone ? 'true' : 'false');
+      settingRepository.set('print.show_gstin', mergedGst.show_gstin ? 'true' : 'false');
+      settingRepository.set('print.show_pan', mergedGst.show_pan ? 'true' : 'false');
+    } else {
+      if (data.show_logo !== undefined) settingRepository.set('print.show_logo', data.show_logo ? 'true' : 'false');
+      if (data.show_shop_name !== undefined) settingRepository.set('print.show_shop_name', data.show_shop_name ? 'true' : 'false');
+      if (data.show_address !== undefined) settingRepository.set('print.show_address', data.show_address ? 'true' : 'false');
+      if (data.show_phone !== undefined) settingRepository.set('print.show_phone', data.show_phone ? 'true' : 'false');
+      if (data.show_gstin !== undefined) settingRepository.set('print.show_gstin', data.show_gstin ? 'true' : 'false');
+      if (data.show_pan !== undefined) settingRepository.set('print.show_pan', data.show_pan ? 'true' : 'false');
+    }
+
+    if (data.non_gst_profile !== undefined) {
+      const mergedNonGst = { ...current.non_gst_profile, ...data.non_gst_profile };
+      settingRepository.setJson('print.non_gst_profile', mergedNonGst);
+    }
+
+    if (data.show_header_on_gst !== undefined) settingRepository.set('print.show_header_on_gst', data.show_header_on_gst ? 'true' : 'false');
+    if (data.show_header_on_non_gst !== undefined) settingRepository.set('print.show_header_on_non_gst', data.show_header_on_non_gst ? 'true' : 'false');
     if (data.invoice_footer !== undefined) settingRepository.set('print.invoice_footer', data.invoice_footer);
     if (data.terms_and_conditions !== undefined) settingRepository.set('print.terms_and_conditions', data.terms_and_conditions);
     if (data.customer_copy !== undefined) settingRepository.set('print.customer_copy', data.customer_copy ? 'true' : 'false');

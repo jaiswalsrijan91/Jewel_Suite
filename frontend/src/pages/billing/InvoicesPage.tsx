@@ -1,12 +1,24 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { salesApi, SalesInvoice, SalesInvoiceDetails } from '../../services/sales';
-import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS } from '../../services/settings';
+import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings } from '../../services/settings';
+import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
+import {
+  DEFAULT_PRINT_SETTINGS,
+  getActiveBillPrintProfile,
+  getPageSizeBadgeLabel,
+  getPrintCopies,
+  normalizePrintSettings,
+  shouldShowCustomerSection,
+  triggerConfiguredPrint,
+} from '../../utils/printLayout';
 import {
   formatWeight,
   formatFineWeight,
   formatMetalRate,
   formatCurrency,
+  formatMakingRateLabel,
 } from '../../utils/precision';
 import { ExportButtons } from '../../components/ExportButtons';
 import {
@@ -54,6 +66,7 @@ export const InvoicesPage: React.FC = () => {
   const [selectedInvoice, setSelectedInvoice] = useState<SalesInvoiceDetails | null>(null);
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
+  const [printSettings, setPrintSettings] = useState<PrintSettings>(DEFAULT_PRINT_SETTINGS);
   const [invoiceColumns, setInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
 
   // Notification Toast
@@ -94,17 +107,25 @@ export const InvoicesPage: React.FC = () => {
   useEffect(() => {
     settingsApi.getShopProfile().then(setShopProfile).catch(() => {});
     settingsApi.getInvoiceColumns().then(setInvoiceColumns).catch(() => {});
+    settingsApi
+      .getPrinting()
+      .then((res) => setPrintSettings(normalizePrintSettings(res)))
+      .catch(() => {});
   }, []);
 
   // View Invoice Details
   const handleViewInvoice = async (id: string) => {
     try {
-      const [details, cols] = await Promise.all([
+      const [details, cols, printingRes] = await Promise.all([
         salesApi.getDetails(id),
         settingsApi.getInvoiceColumns().catch(() => null),
+        settingsApi.getPrinting().catch(() => null),
       ]);
       if (cols) {
         setInvoiceColumns(cols);
+      }
+      if (printingRes) {
+        setPrintSettings(normalizePrintSettings(printingRes));
       }
       setSelectedInvoice(details);
       setShowDetailModal(true);
@@ -148,7 +169,7 @@ export const InvoicesPage: React.FC = () => {
   };
 
   const handlePrint = () => {
-    window.print();
+    triggerConfiguredPrint(printSettings.page_size);
   };
 
   const buildRegisterExportOpts = (): UniversalExportOptions => {
@@ -542,6 +563,17 @@ export const InvoicesPage: React.FC = () => {
             (selectedInvoice.items || []).every(
               (it) => Number(it.rate_per_gram ?? it.metal_rate ?? 0) === 0
             ));
+        const isGstModal =
+          !isWholesaleModal &&
+          (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0);
+        const printCopies = getPrintCopies(printSettings);
+        const docBadge = isWholesaleModal
+          ? 'WHOLESALE MEMO'
+          : isGstModal
+            ? 'TAX INVOICE (GST)'
+            : 'SALES BILL (NON-GST)';
+        const activePrintProfile = getActiveBillPrintProfile(printSettings, isGstModal);
+        const showCustomerCard = shouldShowCustomerSection(printSettings, isGstModal);
 
         return (
           <div className="modal-backdrop print-modal-backdrop">
@@ -550,7 +582,7 @@ export const InvoicesPage: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Receipt size={18} className="gold" />
                   <h3 className="modal-title font-serif">
-                    {isWholesaleModal ? 'Wholesale Memo (Fine to Fine):' : 'Tax Invoice:'} {selectedInvoice.invoice_number}
+                    {isWholesaleModal ? 'Wholesale Memo (Fine to Fine):' : isGstModal ? 'Tax Invoice:' : 'Bill:'} {selectedInvoice.invoice_number}
                   </h3>
                   <span className={`status-pill ${selectedInvoice.status.toLowerCase()}`}>
                     {isWholesaleModal ? 'WHOLESALE (FINE TO FINE)' : selectedInvoice.status}
@@ -558,12 +590,19 @@ export const InvoicesPage: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   <ExportButtons
-                    onExportPdf={() => printCurrentBillAsPdf(selectedInvoice.invoice_number || 'Invoice')}
+                    onExportPdf={() =>
+                      printCurrentBillAsPdf(selectedInvoice.invoice_number || 'Invoice', printSettings.page_size)
+                    }
                     onExportExcel={() => exportSalesInvoiceToExcel(selectedInvoice, shopProfile)}
                     pdfLabel="Export PDF"
                     excelLabel="Export Excel"
                   />
-                  <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-sm"
+                    title={`Print (${getPageSizeBadgeLabel(printSettings.page_size)}${printCopies.length > 1 ? ` • ${printCopies.length} Copies` : ''})`}
+                    onClick={handlePrint}
+                  >
                     <Printer size={15} />
                     <span>Print Bill</span>
                   </button>
@@ -573,51 +612,51 @@ export const InvoicesPage: React.FC = () => {
                 </div>
               </div>
 
-              <div className="printable-tax-invoice">
-                {/* Shop Header Letterhead — shown ONLY when GST is applied */}
-                {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) && (
-                  <div className="tax-invoice-shop-header">
-                    <h1 className="tax-invoice-shop-title">
-                      {shopProfile?.name || 'JEWEL SUITE STORE'}
-                    </h1>
-                    {shopProfile?.legal_name &&
-                      shopProfile.legal_name.trim().toLowerCase() !== (shopProfile?.name || '').trim().toLowerCase() && (
-                        <p className="tax-invoice-shop-subtitle">{shopProfile.legal_name}</p>
-                      )}
-                    <p className="tax-invoice-shop-address">
-                      {shopProfile?.address ? `${shopProfile.address}, ` : ''}
-                      {shopProfile?.city ? `${shopProfile.city}, ` : ''}
-                      {shopProfile?.state || 'Maharashtra'} - {shopProfile?.pincode || '400001'}
-                    </p>
-                    <div className="tax-invoice-shop-tax-bar">
-                      <span>Phone: <strong>{shopProfile?.phone || '+91 98765 43210'}</strong></span>
-                      <span>GSTIN: <strong>{shopProfile?.gstin || '27AAAAA0000A1Z5'}</strong></span>
-                      {shopProfile?.pan && <span>PAN: <strong>{shopProfile.pan}</strong></span>}
-                    </div>
-                  </div>
-                )}
+              {printCopies.map((copy, copyIdx) => (
+              <div
+                key={copy.key}
+                className={`printable-tax-invoice${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
+              >
+                {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
+                <BillPrintHeader
+                  shopProfile={shopProfile}
+                  printSettings={printSettings}
+                  isGstBill={isGstModal}
+                  copyLabel={copy.label}
+                  documentBadge={docBadge}
+                />
 
                 {/* Metadata Grid (Customer & Invoice Info) */}
-                <div className="tax-invoice-meta-grid">
+                <div
+                  className="tax-invoice-meta-grid"
+                  style={!showCustomerCard ? { gridTemplateColumns: '1fr' } : undefined}
+                >
                   {/* Left: Customer Info */}
+                  {showCustomerCard && (
                   <div className="invoice-meta-card">
                     <div className="invoice-meta-header">BILLED TO (CUSTOMER DETAILS)</div>
-                    <div className="meta-customer-name">
-                      {selectedInvoice.customer_name || 'CASH CUSTOMER'}
-                    </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Contact / Phone:</span>
-                      <span className="meta-info-val font-mono">
-                        {selectedInvoice.customer_phone || 'Counter Cash Sale'}
-                      </span>
-                    </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Address:</span>
-                      <span className="meta-info-val">
-                        {selectedInvoice.customer_address || 'Counter Sale / In-Store'}
-                      </span>
-                    </div>
-                    {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) && (
+                    {activePrintProfile.show_customer_name && (
+                      <div className="meta-customer-name">
+                        {selectedInvoice.customer_name || 'CASH CUSTOMER'}
+                      </div>
+                    )}
+                    {activePrintProfile.show_customer_phone && (
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Contact / Phone:</span>
+                        <span className="meta-info-val font-mono">
+                          {selectedInvoice.customer_phone || 'Counter Cash Sale'}
+                        </span>
+                      </div>
+                    )}
+                    {activePrintProfile.show_customer_address && (
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Address:</span>
+                        <span className="meta-info-val">
+                          {selectedInvoice.customer_address || 'Counter Sale / In-Store'}
+                        </span>
+                      </div>
+                    )}
+                    {activePrintProfile.show_place_of_supply && (
                       <div className="meta-info-row">
                         <span className="meta-info-label">Place of Supply:</span>
                         <span className="meta-info-val">
@@ -626,6 +665,7 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                     )}
                   </div>
+                  )}
 
                   {/* Right: Invoice Info */}
                   <div className="invoice-meta-card">
@@ -705,7 +745,7 @@ export const InvoicesPage: React.FC = () => {
                             {invoiceColumns.show_fine_weight && <th className="text-right">Fine Wt</th>}
                             {hasBadlaWaste && <th className="text-right">Badla / Waste %</th>}
                             {!isWholesaleModal && <th className="text-right">Rate (₹/g)</th>}
-                            {invoiceColumns.show_making_charge && <th className="text-right">{isWholesaleModal ? 'Labour (₹)' : 'Making (₹)'}</th>}
+                            {invoiceColumns.show_making_charge && <th className="text-right">{isWholesaleModal ? 'Labour Rate' : 'Making Rate'}</th>}
                             {!isWholesaleModal && <th className="text-right">Total (₹)</th>}
                           </tr>
                         </thead>
@@ -766,19 +806,13 @@ export const InvoicesPage: React.FC = () => {
                                   <td className="text-right font-mono whitespace-nowrap">{formatMetalRate(metalRate)}</td>
                                 )}
                                 {invoiceColumns.show_making_charge && (
-                                  <td className="text-right font-mono whitespace-nowrap">
-                                    <div className="font-semibold">{formatCurrency(makingCharge, false)}</div>
-                                    {it.making_rate ? (
-                                      <div className="text-[10px] text-muted">
-                                        {it.making_charge_type === 'PER_PIECE'
-                                          ? `(${it.pieces || 1} pc @ ₹${it.making_rate})`
-                                          : it.making_charge_type === 'FIXED'
-                                          ? '(Fix)'
-                                          : it.making_charge_type === 'PERCENTAGE'
-                                          ? `(${it.making_rate}%)`
-                                          : `(@₹${it.making_rate}/g)`}
-                                      </div>
-                                    ) : null}
+                                  <td className="text-right font-mono font-semibold whitespace-nowrap">
+                                    {formatMakingRateLabel({
+                                      making_rate: it.making_rate,
+                                      making_charge_type: it.making_charge_type,
+                                      making_charge: makingCharge,
+                                      pieces: it.pieces,
+                                    })}
                                   </td>
                                 )}
                                 {!isWholesaleModal && (
@@ -1056,81 +1090,40 @@ export const InvoicesPage: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Party Khata Summary (Pichla Baaki + Kul Baaki) — below Payment Modes & above Signatures */}
-                    {(() => {
-                      const prevBal = Number(selectedInvoice.previous_balance || 0);
-                      const closeBal = Number(selectedInvoice.closing_balance ?? prevBal);
-                      const prevGold = Number(selectedInvoice.previous_gold_balance || 0);
-                      const closeGold = Number(selectedInvoice.closing_gold_balance ?? prevGold);
-                      const prevSilver = Number(selectedInvoice.previous_silver_balance || 0);
-                      const closeSilver = Number(selectedInvoice.closing_silver_balance ?? prevSilver);
-                      const fmtCustBal = (v: number, upper = false) =>
-                        Math.abs(v) <= 0.005
-                          ? `₹0.00 (${upper ? 'NIL' : 'Nil'})`
-                          : `${formatCurrency(Math.abs(v))} (${v > 0 ? (upper ? 'BAAKI' : 'Baaki') : upper ? 'JAMA' : 'Jama'})`;
-                      const fmtMetalTag = (v: number) =>
-                        Math.abs(v) <= 0.0005 ? 'Nil' : v > 0 ? 'Baaki' : 'Jama';
+                    {/* Party Khata Summary (Old Due + New Bill = Total - Paid = New Balance with Date) */}
+                    {activePrintProfile.show_party_khata_summary && (() => {
+                      const exItems = selectedInvoice.exchange?.items || [];
+                      const goldEx = isWholesaleModal
+                        ? exItems
+                            .filter((ex: any) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
+                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
+                        : 0;
+                      const silverEx = isWholesaleModal
+                        ? exItems
+                            .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
+                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
+                        : 0;
+                      const goldPay = (selectedInvoice.payments || [])
+                        .filter((p) => p.payment_mode === 'GOLD' && (isWholesaleModal || Number(p.amount || 0) === 0))
+                        .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+                      const silverPay = (selectedInvoice.payments || [])
+                        .filter((p) => p.payment_mode === 'SILVER' && (isWholesaleModal || Number(p.amount || 0) === 0))
+                        .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
                       return (
-                        <div
-                          className="mt-3 mb-2"
-                          style={{
-                            padding: '7px 10px',
-                            border: '1px solid #cbd5e1',
-                            borderRadius: '6px',
-                            background: '#f8fafc',
-                            color: '#0f172a',
-                          }}
-                        >
-                          <div className="font-bold text-[10px] uppercase tracking-wider text-slate-700 pb-1 border-b border-slate-200 mb-1">
-                            Party Khata Summary (पिछला और कुल बाकी)
-                          </div>
-                          <div
-                            className="text-xs py-0.5"
-                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#334155' }}
-                          >
-                            <span>Pichla Baaki (Previous):</span>
-                            <strong
-                              className="font-mono whitespace-nowrap"
-                              style={{ color: prevBal > 0.005 ? '#b91c1c' : prevBal < -0.005 ? '#047857' : '#334155' }}
-                            >
-                              {fmtCustBal(prevBal)}
-                            </strong>
-                          </div>
-                          <div
-                            className="text-xs font-bold pt-1 mt-0.5 border-t border-dashed border-slate-300"
-                            style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}
-                          >
-                            <span>Kul Baaki (Total Closing):</span>
-                            <strong
-                              className="font-mono whitespace-nowrap"
-                              style={{ color: closeBal > 0.005 ? '#b91c1c' : '#047857' }}
-                            >
-                              {fmtCustBal(closeBal, true)}
-                            </strong>
-                          </div>
-                          {(Math.abs(prevGold) > 0.0005 || Math.abs(closeGold) > 0.0005) && (
-                            <div
-                              className="text-[11px] pt-1 mt-1 border-t border-slate-200"
-                              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#92400e' }}
-                            >
-                              <span>🟡 Gold Khata:</span>
-                              <strong className="font-mono whitespace-nowrap">
-                                Pichla {formatFineWeight(Math.abs(prevGold), 4)}g ({fmtMetalTag(prevGold)}) → Kul {formatFineWeight(Math.abs(closeGold), 4)}g ({fmtMetalTag(closeGold)})
-                              </strong>
-                            </div>
-                          )}
-                          {(Math.abs(prevSilver) > 0.0005 || Math.abs(closeSilver) > 0.0005) && (
-                            <div
-                              className="text-[11px] pt-0.5"
-                              style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', color: '#334155' }}
-                            >
-                              <span>⚪ Silver Khata:</span>
-                              <strong className="font-mono whitespace-nowrap">
-                                Pichla {formatFineWeight(Math.abs(prevSilver), 4)}g ({fmtMetalTag(prevSilver)}) → Kul {formatFineWeight(Math.abs(closeSilver), 4)}g ({fmtMetalTag(closeSilver)})
-                              </strong>
-                            </div>
-                          )}
-                        </div>
+                        <PartyKhataSummaryBox
+                          partyType="CUSTOMER"
+                          billDate={selectedInvoice.invoice_date}
+                          previousBalance={selectedInvoice.previous_balance}
+                          closingBalance={selectedInvoice.closing_balance}
+                          cashPaid={selectedInvoice.amount_paid}
+                          isCashRefundFlow={Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0) < 0}
+                          previousGoldBalance={selectedInvoice.previous_gold_balance}
+                          closingGoldBalance={selectedInvoice.closing_gold_balance}
+                          goldPaidOrExch={goldEx + goldPay}
+                          previousSilverBalance={selectedInvoice.previous_silver_balance}
+                          closingSilverBalance={selectedInvoice.closing_silver_balance}
+                          silverPaidOrExch={silverEx + silverPay}
+                        />
                       );
                     })()}
 
@@ -1140,7 +1133,7 @@ export const InvoicesPage: React.FC = () => {
                         <span>Customer Signature</span>
                       </div>
                       <div className="sign-box">
-                        {!isWholesaleModal && (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0) ? (
+                        {activePrintProfile.show_shop_name ? (
                           <>
                             <span>For {shopProfile?.name || 'JEWEL SUITE STORE'}</span>
                             <span className="text-[10px] text-muted">(Authorized Signatory)</span>
@@ -1267,6 +1260,9 @@ export const InvoicesPage: React.FC = () => {
                         const cashBankReceived = Number(selectedInvoice.amount_paid || 0);
                         const remCurrencyDue = Math.max(0, netCurrencyPayable - cashBankReceived);
                         const advanceJama = Math.max(0, cashBankReceived - netCurrencyPayable);
+                        const hasBhavCut =
+                          (Number(selectedInvoice.gold_rate_cut_rate || 0) > 0 && Math.abs(Number(selectedInvoice.gold_rate_cut_weight || 0)) > 0.0005) ||
+                          (Number(selectedInvoice.silver_rate_cut_rate || 0) > 0 && Math.abs(Number(selectedInvoice.silver_rate_cut_weight || 0)) > 0.0005);
                         if (totalLabour <= 0 && Math.abs(netCurrencyPayable) <= 0.005 && cashBankReceived <= 0) return null;
                         return (
                           <div className="mt-2 pt-2 border-t border-dashed">
@@ -1278,7 +1274,15 @@ export const InvoicesPage: React.FC = () => {
                             )}
                             {Math.abs(netCurrencyPayable) > 0.005 && (
                               <div className="ledger-row grand-total text-xs">
-                                <span>{netCurrencyPayable < 0 ? 'Net Payable to Customer:' : 'Net Amount Payable (Bhav Cut / Baaki):'}</span>
+                                <span>
+                                  {netCurrencyPayable < 0
+                                    ? 'Net Payable to Customer:'
+                                    : hasBhavCut && totalLabour > 0
+                                      ? 'Net Amount Payable (Bhav Cut + Labour):'
+                                      : hasBhavCut
+                                        ? 'Net Amount Payable (Bhav Cut):'
+                                        : 'Net Amount Payable:'}
+                                </span>
                                 <strong className="font-mono">{formatCurrency(netCurrencyPayable)}</strong>
                               </div>
                             )}
@@ -1527,14 +1531,10 @@ export const InvoicesPage: React.FC = () => {
                   )}
                 </div>
 
-                {/* Legal Terms & Hallmark Policy */}
-                <div className="tax-invoice-terms">
-                  <p className="font-bold">
-                    Subject to {shopProfile?.city || 'local'} jurisdiction. Goods once sold will be accepted for exchange/return within 7 days along with original tax bill.
-                  </p>
-                  <p>1. All gold jewellery tested for 916 / 750 hallmark purity as per BIS guidelines. 2. No warranty on stone breakage or mishandling.</p>
-                </div>
+                {/* Dynamic Footer Note & Terms from Print Settings */}
+                <BillPrintFooter printSettings={printSettings} isGstBill={isGstModal} />
               </div>
+              ))}
             </div>
           </div>
         );

@@ -1,6 +1,8 @@
 // frontend/src/utils/universalExport.ts
 // 100% Offline Universal Excel (.csv with UTF-8 BOM) & Print / Save-as-PDF (hidden iframe)
 // Export Engine for Jewel Suite ERP Lists, Finalized Bills, and Dashboard.
+import { PageSize } from '../services/settings';
+import { triggerConfiguredPrint } from './printLayout';
 
 export interface ExportColumn {
   header: string;
@@ -394,11 +396,11 @@ export function exportToPdf(opts: UniversalExportOptions): void {
  * Triggers native Print / Save-as-PDF for the currently open Finalized Bill Preview modal
  * with a clean PDF default filename (e.g., INV-2026-000001 or BILL-2026-000001).
  */
-export function printCurrentBillAsPdf(docTitle: string): void {
+export function printCurrentBillAsPdf(docTitle: string, pageSize: PageSize = 'A4'): void {
   const prevTitle = document.title;
   document.title = sanitizeFileName(docTitle || 'Bill');
   try {
-    window.print();
+    triggerConfiguredPrint(pageSize);
   } finally {
     setTimeout(() => {
       document.title = prevTitle;

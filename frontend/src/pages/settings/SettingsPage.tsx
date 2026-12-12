@@ -313,20 +313,60 @@ export const SettingsPage: React.FC = () => {
       setPaymentModes(Array.isArray(pmData) ? pmData : []);
       setReceivingAccounts(Array.isArray(receivingAccountsData) ? receivingAccountsData : []);
 
+      const defaultGstProf = {
+        show_logo: true,
+        show_shop_name: true,
+        show_address: true,
+        show_phone: true,
+        show_gstin: true,
+        show_pan: true,
+        show_customer_name: true,
+        show_customer_phone: true,
+        show_customer_address: true,
+        show_place_of_supply: true,
+        show_party_khata_summary: true,
+        show_footer_terms: true,
+      };
+      const defaultNonGstProf = {
+        show_logo: false,
+        show_shop_name: true,
+        show_address: false,
+        show_phone: true,
+        show_gstin: false,
+        show_pan: false,
+        show_customer_name: true,
+        show_customer_phone: true,
+        show_customer_address: true,
+        show_place_of_supply: false,
+        show_party_khata_summary: true,
+        show_footer_terms: true,
+      };
       setPrinting(
-        printData || {
-          show_logo: true,
-          show_shop_name: true,
-          show_address: true,
-          show_phone: true,
-          show_gstin: true,
-          show_pan: true,
-          invoice_footer: 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
-          terms_and_conditions: '1. All jewellery tested for purity.\n2. Making charges non-refundable.',
-          customer_copy: true,
-          shop_copy: true,
-          page_size: 'A4',
-        }
+        printData
+          ? {
+              ...printData,
+              show_header_on_gst: printData.show_header_on_gst ?? true,
+              show_header_on_non_gst: printData.show_header_on_non_gst ?? true,
+              gst_profile: { ...defaultGstProf, ...(printData.gst_profile || {}) },
+              non_gst_profile: { ...defaultNonGstProf, ...(printData.non_gst_profile || {}) },
+            }
+          : {
+              show_logo: true,
+              show_shop_name: true,
+              show_address: true,
+              show_phone: true,
+              show_gstin: true,
+              show_pan: true,
+              show_header_on_gst: true,
+              show_header_on_non_gst: true,
+              gst_profile: defaultGstProf,
+              non_gst_profile: defaultNonGstProf,
+              invoice_footer: 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
+              terms_and_conditions: '1. All jewellery tested for purity.\n2. Making charges non-refundable.',
+              customer_copy: true,
+              shop_copy: true,
+              page_size: 'A4',
+            }
       );
 
       setAmc(
@@ -2397,62 +2437,148 @@ export const SettingsPage: React.FC = () => {
                 </div>
 
                 <div className="section-divider" />
-                <h4 className="subheading font-serif">Header Field Toggles</h4>
 
-                <div className="print-toggles-grid">
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_logo}
-                      onChange={(e) => setPrinting({ ...printing, show_logo: e.target.checked })}
-                    />
-                    <span>Show Shop Logo</span>
-                  </label>
+                {/* TWO COMPLETELY SEPARATE PRINT PROFILES: GST BILLS vs NON-GST / WHOLESALE BILLS */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+                  {[
+                    {
+                      key: 'gst_profile' as const,
+                      title: 'GST Bill Print Settings',
+                      badge: 'TAX INVOICE (GST)',
+                      accent: '#0d8252',
+                      bg: 'rgba(13, 130, 82, 0.05)',
+                      border: 'rgba(13, 130, 82, 0.28)',
+                    },
+                    {
+                      key: 'non_gst_profile' as const,
+                      title: 'Non-GST / Wholesale Bill Settings',
+                      badge: 'NON-GST / KUTCHA BILL',
+                      accent: '#b8860b',
+                      bg: 'rgba(184, 134, 11, 0.06)',
+                      border: 'rgba(184, 134, 11, 0.32)',
+                    },
+                  ].map((sec) => {
+                    const prof = (printing[sec.key] || {
+                      show_logo: sec.key === 'gst_profile',
+                      show_shop_name: true,
+                      show_address: sec.key === 'gst_profile',
+                      show_phone: true,
+                      show_gstin: sec.key === 'gst_profile',
+                      show_pan: sec.key === 'gst_profile',
+                      show_customer_name: true,
+                      show_customer_phone: true,
+                      show_customer_address: true,
+                      show_place_of_supply: sec.key === 'gst_profile',
+                      show_party_khata_summary: true,
+                      show_footer_terms: true,
+                    });
+                    const toggleField = (field: keyof typeof prof, val: boolean) => {
+                      setPrinting({
+                        ...printing,
+                        [sec.key]: {
+                          ...prof,
+                          [field]: val,
+                        },
+                      });
+                    };
+                    return (
+                      <div
+                        key={sec.key}
+                        style={{
+                          padding: '1rem',
+                          borderRadius: '10px',
+                          border: `1.5px solid ${sec.border}`,
+                          background: sec.bg,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', gap: '8px' }}>
+                          <h4 className="subheading font-serif" style={{ margin: 0, color: sec.accent }}>
+                            {sec.title}
+                          </h4>
+                          <span
+                            style={{
+                              fontSize: '10px',
+                              fontWeight: 700,
+                              padding: '2px 8px',
+                              borderRadius: '999px',
+                              border: `1px solid ${sec.border}`,
+                              color: sec.accent,
+                              background: '#ffffff',
+                              whiteSpace: 'nowrap',
+                            }}
+                          >
+                            {sec.badge}
+                          </span>
+                        </div>
 
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_shop_name}
-                      onChange={(e) => setPrinting({ ...printing, show_shop_name: e.target.checked })}
-                    />
-                    <span>Show Shop Name</span>
-                  </label>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem', letterSpacing: '0.04em' }}>
+                          SHOP HEADER DETAILS
+                        </div>
+                        <div className="print-toggles-grid" style={{ marginBottom: '0.85rem' }}>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_logo} onChange={(e) => toggleField('show_logo', e.target.checked)} />
+                            <span>Show Shop Logo</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_shop_name} onChange={(e) => toggleField('show_shop_name', e.target.checked)} />
+                            <span>Show Shop Name</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_address} onChange={(e) => toggleField('show_address', e.target.checked)} />
+                            <span>Show Shop Address</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_phone} onChange={(e) => toggleField('show_phone', e.target.checked)} />
+                            <span>Show Shop Phone</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_gstin} onChange={(e) => toggleField('show_gstin', e.target.checked)} />
+                            <span>Show GSTIN</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_pan} onChange={(e) => toggleField('show_pan', e.target.checked)} />
+                            <span>Show PAN</span>
+                          </label>
+                        </div>
 
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_address}
-                      onChange={(e) => setPrinting({ ...printing, show_address: e.target.checked })}
-                    />
-                    <span>Show Address</span>
-                  </label>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem', letterSpacing: '0.04em', paddingTop: '0.5rem', borderTop: `1px dashed ${sec.border}` }}>
+                          CUSTOMER / PARTY DETAILS (UNKA KYA DATA DIKHE)
+                        </div>
+                        <div className="print-toggles-grid" style={{ marginBottom: '0.85rem' }}>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_customer_name} onChange={(e) => toggleField('show_customer_name', e.target.checked)} />
+                            <span>Show Customer Name</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_customer_phone} onChange={(e) => toggleField('show_customer_phone', e.target.checked)} />
+                            <span>Show Customer Phone</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_customer_address} onChange={(e) => toggleField('show_customer_address', e.target.checked)} />
+                            <span>Show Customer Address</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_place_of_supply} onChange={(e) => toggleField('show_place_of_supply', e.target.checked)} />
+                            <span>Show Place of Supply</span>
+                          </label>
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_party_khata_summary} onChange={(e) => toggleField('show_party_khata_summary', e.target.checked)} />
+                            <span>Show Pichla / Kul Baaki</span>
+                          </label>
+                        </div>
 
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_phone}
-                      onChange={(e) => setPrinting({ ...printing, show_phone: e.target.checked })}
-                    />
-                    <span>Show Phone</span>
-                  </label>
-
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_gstin}
-                      onChange={(e) => setPrinting({ ...printing, show_gstin: e.target.checked })}
-                    />
-                    <span>Show GSTIN</span>
-                  </label>
-
-                  <label className="checkbox-label">
-                    <input
-                      type="checkbox"
-                      checked={printing.show_pan}
-                      onChange={(e) => setPrinting({ ...printing, show_pan: e.target.checked })}
-                    />
-                    <span>Show PAN</span>
-                  </label>
+                        <div style={{ fontSize: '11px', fontWeight: 700, color: '#64748b', marginBottom: '0.4rem', letterSpacing: '0.04em', paddingTop: '0.5rem', borderTop: `1px dashed ${sec.border}` }}>
+                          FOOTER &amp; TERMS
+                        </div>
+                        <div className="print-toggles-grid">
+                          <label className="checkbox-label">
+                            <input type="checkbox" checked={prof.show_footer_terms} onChange={(e) => toggleField('show_footer_terms', e.target.checked)} />
+                            <span>Show Footer Note &amp; Terms</span>
+                          </label>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
                 <div className="section-divider" />

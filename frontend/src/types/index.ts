@@ -370,9 +370,13 @@ export interface PurchaseBillItem {
   adjusted_fine_weight?: number;
   billable_weight?: number;
   wastage_percent: number;
+  badla_percent?: number;
   wastage_weight?: number;
   wastage_amount?: number;
   making_charge: number;
+  making_rate?: number;
+  making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces?: number;
   rate_per_gram: number;
   metal_value: number;
   item_amount: number;
@@ -481,6 +485,9 @@ export interface AddPurchaseItemInput {
   wastage_percent?: number;
   badla_percent?: number;
   making_charge?: number;
+  making_rate?: number;
+  making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces?: number;
   rate_per_gram: number;
   huid?: string;
   notes?: string;

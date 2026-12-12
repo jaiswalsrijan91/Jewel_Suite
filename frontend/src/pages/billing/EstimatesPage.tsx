@@ -3,7 +3,14 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { salesApi } from '../../services/sales';
 import { customerApi, rateApi } from '../../services/masters';
-import { settingsApi, ShopProfile } from '../../services/settings';
+import { settingsApi, ShopProfile, PrintSettings } from '../../services/settings';
+import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import {
+  DEFAULT_PRINT_SETTINGS,
+  getActiveBillPrintProfile,
+  normalizePrintSettings,
+  triggerConfiguredPrint,
+} from '../../utils/printLayout';
 import { Customer, CurrentRate } from '../../types';
 import {
   FileSpreadsheet,
@@ -23,6 +30,7 @@ import {
   formatWeight,
   formatCurrency,
   formatMetalRate,
+  formatMakingRateLabel,
   toDecimal,
   parseDecimalInput,
 } from '../../utils/precision';
@@ -68,6 +76,7 @@ export const EstimatesPage: React.FC = () => {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [rates, setRates] = useState<CurrentRate[]>([]);
   const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
+  const [printSettings, setPrintSettings] = useState<PrintSettings>(DEFAULT_PRINT_SETTINGS);
 
   // Filters
   const [search, setSearch] = useState('');
@@ -134,6 +143,9 @@ export const EstimatesPage: React.FC = () => {
 
     settingsApi.getShopProfile()
       .then(setShopProfile)
+      .catch(() => {});
+    settingsApi.getPrinting()
+      .then((res) => setPrintSettings(normalizePrintSettings(res)))
       .catch(() => {});
   }, []);
 
@@ -295,7 +307,7 @@ export const EstimatesPage: React.FC = () => {
   };
 
   const handlePrint = () => {
-    window.print();
+    triggerConfiguredPrint(printSettings.page_size);
   };
 
   return (
@@ -618,29 +630,27 @@ export const EstimatesPage: React.FC = () => {
             </div>
 
             <div className="printable-quotation-slip">
-              {/* Shop Header */}
-              <div className="quotation-shop-header text-center pb-4 border-b">
-                <h2 className="text-xl font-bold font-serif text-gold tracking-wide">
-                  {shopProfile?.name || 'JEWEL SUITE STORE'}
-                </h2>
-                <p className="text-xs text-muted uppercase tracking-wider font-semibold">Customer Jewellery Price Estimation</p>
-                <p className="text-xs text-muted">
-                  {shopProfile?.address ? `${shopProfile.address}, ` : ''}
-                  {shopProfile?.city ? `${shopProfile.city}, ` : ''}
-                  {shopProfile?.state || 'Maharashtra'} - {shopProfile?.pincode || '400001'}
-                </p>
-                <div className="flex justify-center gap-4 text-xs font-mono mt-1">
-                  <span>Phone: {shopProfile?.phone || '+91 9876543210'}</span>
-                  <span>GSTIN: <strong>{shopProfile?.gstin || '27AAAAA0000A1Z5'}</strong></span>
-                </div>
-              </div>
+              {/* Dynamic Shop Header obeying Laser & Thermal Print Settings */}
+              <BillPrintHeader
+                shopProfile={shopProfile}
+                printSettings={printSettings}
+                isGstBill={Number(selectedEstimate.gst_amount || 0) > 0}
+                documentBadge="CUSTOMER PRICE QUOTATION"
+              />
 
               {/* Meta Grid */}
+              {(() => {
+                const estProf = getActiveBillPrintProfile(printSettings, Number(selectedEstimate.gst_amount || 0) > 0);
+                return (
               <div className="quotation-meta-grid py-3 border-b text-xs">
                 <div>
-                  <span className="text-muted block">Quotation For:</span>
-                  <strong className="text-sm font-semibold">{selectedEstimate.customer_name}</strong>
-                  {selectedEstimate.customer_phone && (
+                  {(estProf.show_customer_name || estProf.show_customer_phone) && (
+                    <span className="text-muted block">Quotation For:</span>
+                  )}
+                  {estProf.show_customer_name && (
+                    <strong className="text-sm font-semibold">{selectedEstimate.customer_name}</strong>
+                  )}
+                  {estProf.show_customer_phone && selectedEstimate.customer_phone && (
                     <span className="block font-mono text-muted">Tel: {selectedEstimate.customer_phone}</span>
                   )}
                 </div>
@@ -651,6 +661,8 @@ export const EstimatesPage: React.FC = () => {
                   <span className="block font-mono text-amber-600 font-bold">Valid Until: {selectedEstimate.valid_until}</span>
                 </div>
               </div>
+                );
+              })()}
 
               {/* Items Table */}
               <div className="quotation-items-table py-3">
@@ -663,7 +675,7 @@ export const EstimatesPage: React.FC = () => {
                       <th className="text-right">Gross (g)</th>
                       <th className="text-right">Net (g)</th>
                       <th className="text-right">Rate (₹/g)</th>
-                      <th className="text-right">Making (₹)</th>
+                      <th className="text-right">Making Rate</th>
                       <th className="text-right">Taxable (₹)</th>
                       <th className="text-right">Total (₹)</th>
                     </tr>
@@ -676,8 +688,11 @@ export const EstimatesPage: React.FC = () => {
                       <td className="text-right font-mono">{formatWeight(selectedEstimate.gross_weight)}</td>
                       <td className="text-right font-mono">{formatWeight(selectedEstimate.net_weight)}</td>
                       <td className="text-right font-mono">{formatMetalRate(selectedEstimate.metal_rate)}</td>
-                      <td className="text-right font-mono">
-                        {(selectedEstimate.making_rate * (selectedEstimate.making_charge_type === 'PER_GRAM' ? selectedEstimate.net_weight : 1)).toLocaleString('en-IN')}
+                      <td className="text-right font-mono font-semibold whitespace-nowrap">
+                        {formatMakingRateLabel({
+                          making_rate: selectedEstimate.making_rate,
+                          making_charge_type: selectedEstimate.making_charge_type,
+                        })}
                       </td>
                       <td className="text-right font-mono">{formatCurrency(selectedEstimate.taxable_amount)}</td>
                       <td className="text-right font-mono font-bold">{formatCurrency(selectedEstimate.grand_total)}</td>
@@ -711,6 +726,10 @@ export const EstimatesPage: React.FC = () => {
                   </div>
                 </div>
               </div>
+              <BillPrintFooter
+                printSettings={printSettings}
+                isGstBill={Number(selectedEstimate.gst_amount || 0) > 0}
+              />
             </div>
           </div>
         </div>

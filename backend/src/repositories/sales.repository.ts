@@ -68,12 +68,16 @@ export interface SalesInvoiceItemRecord {
   fine_weight: number;
 
   wastage_percent: number;
+  badla_percent: number;
   wastage_weight: number;
   wastage_amount: number;
 
   rate_per_gram: number;
   metal_value: number;
   making_charge: number;
+  making_rate: number;
+  making_charge_type: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces: number;
   item_amount: number;
 
   huid: string | null;
@@ -151,11 +155,15 @@ export interface CreateSalesInvoiceItemData {
   tunch_percent: number;
   fine_weight: number;
   wastage_percent?: number;
+  badla_percent?: number;
   wastage_weight?: number;
   wastage_amount?: number;
   rate_per_gram: number;
   metal_value: number;
   making_charge?: number;
+  making_rate?: number;
+  making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces?: number;
   item_amount: number;
   huid?: string | null;
   notes?: string | null;
@@ -511,14 +519,16 @@ export class SalesRepository {
       INSERT INTO sales_invoice_items (
         id, sales_invoice_id, stock_item_id, tag_no, item_name,
         metal_id, purity_id, gross_weight, less_weight, net_weight,
-        tunch_percent, fine_weight, wastage_percent, wastage_weight,
+        tunch_percent, fine_weight, wastage_percent, badla_percent, wastage_weight,
         wastage_amount, rate_per_gram, metal_value, making_charge,
+        making_rate, making_charge_type, pieces,
         item_amount, huid, notes, created_at
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
-        ?, ?, ?, ?,
+        ?, ?, ?,
         ?, ?, ?, datetime('now')
       )
     `);
@@ -537,11 +547,15 @@ export class SalesRepository {
       data.tunch_percent,
       data.fine_weight,
       data.wastage_percent ?? 0.0,
+      data.badla_percent ?? 0.0,
       data.wastage_weight ?? 0.0,
       data.wastage_amount ?? 0.0,
       data.rate_per_gram,
       data.metal_value,
       data.making_charge ?? 0.0,
+      data.making_rate ?? 0.0,
+      data.making_charge_type || 'PER_GRAM',
+      data.pieces ?? 1,
       data.item_amount,
       data.huid || null,
       data.notes ? data.notes.trim() : null
@@ -573,8 +587,12 @@ export class SalesRepository {
     return {
       ...row,
       wastage_percent: row.wastage_percent ?? 0.0,
+      badla_percent: row.badla_percent ?? 0.0,
       wastage_weight: row.wastage_weight ?? 0.0,
       wastage_amount: row.wastage_amount ?? 0.0,
+      making_rate: row.making_rate ?? 0.0,
+      making_charge_type: (row.making_charge_type || 'PER_GRAM') as any,
+      pieces: row.pieces ?? 1,
       metal_rate: row.rate_per_gram,
       making_charges: row.making_charge,
       item_total: row.item_amount,
@@ -614,8 +632,12 @@ export class SalesRepository {
       return {
         ...r,
         wastage_percent: r.wastage_percent ?? 0.0,
+        badla_percent: r.badla_percent ?? 0.0,
         wastage_weight: r.wastage_weight ?? 0.0,
         wastage_amount: r.wastage_amount ?? 0.0,
+        making_rate: r.making_rate ?? 0.0,
+        making_charge_type: (r.making_charge_type || 'PER_GRAM') as any,
+        pieces: r.pieces ?? 1,
         metal_rate: r.rate_per_gram,
         making_charges: r.making_charge,
         item_total: r.item_amount,

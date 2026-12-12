@@ -170,6 +170,44 @@ export function parseDecimalInput(
 }
 
 /**
+ * Formats an item's making/labour charge as its rate + unit for bill print columns
+ * (e.g., "₹500/g", "2 pc @ ₹250", "10%", "₹5,000 Fix") while the summed rupee total
+ * stays in the bottom Totals row & summary ledger.
+ */
+export function formatMakingRateLabel(params: {
+  making_rate?: number | string | null;
+  making_charge_type?: string | null;
+  making_charge?: number | string | null;
+  making_charges?: number | string | null;
+  pieces?: number | string | null;
+}): string {
+  const rate = toDecimal(params.making_rate).toNumber();
+  const totalCharge = toDecimal(params.making_charge ?? params.making_charges).toNumber();
+  const type = (params.making_charge_type || 'PER_GRAM').toUpperCase();
+  const pcs = Math.max(1, Math.round(toDecimal(params.pieces).toNumber() || 1));
+
+  if (rate > 0) {
+    if (type === 'PER_PIECE') {
+      return `${pcs} pc @ ${formatMetalRate(rate, true)}`;
+    }
+    if (type === 'PERCENTAGE') {
+      return formatPercentage(rate, true);
+    }
+    if (type === 'FIXED') {
+      return `${formatMetalRate(rate, true)} Fix`;
+    }
+    return `${formatMetalRate(rate, true)}/g`;
+  }
+
+  // Fallback for legacy bills saved before making_rate column was persisted
+  if (totalCharge > 0) {
+    return `${formatMetalRate(totalCharge, true)} Fix`;
+  }
+
+  return '-';
+}
+
+/**
  * Converts user input (number or string) to a safe JavaScript number.
  */
 export function safeParseNumber(

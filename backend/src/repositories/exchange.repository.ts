@@ -53,6 +53,11 @@ export interface ExchangeItemRecord {
 
   tunch_percent: number;
   fine_weight: number;
+  badla_percent?: number;
+  wastage_percent?: number;
+  making_rate?: number;
+  making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces?: number;
 
   exchange_rate: number;
   metal_value: number;
@@ -102,6 +107,11 @@ export interface CreateExchangeItemData {
   net_weight: number;
   tunch_percent: number;
   fine_weight: number;
+  badla_percent?: number;
+  wastage_percent?: number;
+  making_rate?: number;
+  making_charge_type?: 'PER_GRAM' | 'FIXED' | 'PER_PIECE' | 'PERCENTAGE';
+  pieces?: number;
   exchange_rate: number;
   metal_value: number;
   deduction_percent?: number;
@@ -444,6 +454,7 @@ export class ExchangeRepository {
         metal_id, purity_id, product_id, item_name, tag_no,
         gross_weight, less_weight, net_weight,
         tunch_percent, fine_weight,
+        badla_percent, wastage_percent, making_rate, making_charge_type, pieces,
         exchange_rate, metal_value,
         deduction_percent, deduction_amount, exchange_value,
         notes, created_at
@@ -452,6 +463,7 @@ export class ExchangeRepository {
         ?, ?, ?, ?, ?,
         ?, ?, ?,
         ?, ?,
+        ?, ?, ?, ?, ?,
         ?, ?,
         ?, ?, ?,
         ?, datetime('now')
@@ -473,6 +485,11 @@ export class ExchangeRepository {
       data.net_weight,
       data.tunch_percent,
       data.fine_weight,
+      data.badla_percent ?? 0.0,
+      data.wastage_percent ?? 0.0,
+      data.making_rate ?? 0.0,
+      data.making_charge_type || 'PERCENTAGE',
+      data.pieces ?? 1,
       data.exchange_rate,
       data.metal_value,
       data.deduction_percent ?? 0.0,
