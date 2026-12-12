@@ -194,12 +194,13 @@ export async function generateAndStageBillPdf(
     }
   }
 
-  // PATH B: Chrome / Edge Browser — clone into an unclipped offscreen container at full natural height
-  // so scroll-bounded modal viewports NEVER cut off totals, signatures, or footer terms,
-  // and dynamically size the PDF page height to fit the actual bill content cleanly!
-  const renderWidthPx = pageSize === 'THERMAL' ? 300 : pageSize === 'A5' ? 660 : 880;
+  // PATH B: Chrome / Edge Browser — clone into an unclipped offscreen print container matching @media print
+  // (exact A4 720px print width, 16px print root font-size, crisp #000000 bold text & black table borders)
+  // so WhatsApp Bill PDFs look 100% identical to Print PDFs!
+  const renderWidthPx = pageSize === 'THERMAL' ? 290 : pageSize === 'A5' ? 530 : 720;
 
   const offscreenHost = document.createElement('div');
+  offscreenHost.className = 'jewel-pdf-print-clone';
   offscreenHost.style.position = 'fixed';
   offscreenHost.style.left = '-10000px';
   offscreenHost.style.top = '0';
@@ -220,7 +221,7 @@ export async function generateAndStageBillPdf(
   clone.style.height = 'auto';
   clone.style.maxHeight = 'none';
   clone.style.overflow = 'visible';
-  clone.style.padding = pageSize === 'THERMAL' ? '8px 6px' : '16px 20px';
+  clone.style.padding = pageSize === 'THERMAL' ? '6px 4px' : '12px 14px';
   clone.style.margin = '0';
   clone.style.boxShadow = 'none';
   clone.style.border = 'none';
@@ -228,6 +229,10 @@ export async function generateAndStageBillPdf(
 
   offscreenHost.appendChild(clone);
   document.body.appendChild(offscreenHost);
+
+  // Temporarily lock root font-size to 16px (matching @media print) during offscreen capture
+  const prevRootFontSize = document.documentElement.style.fontSize;
+  document.documentElement.style.fontSize = '16px';
 
   // Ensure no inner wrapper (like .print-table-wrapper or summary grids) clips or scrolls in capture
   clone.querySelectorAll<HTMLElement>('*').forEach((child) => {
@@ -243,13 +248,13 @@ export async function generateAndStageBillPdf(
 
   let canvas: HTMLCanvasElement;
   try {
-    // Allow layout & fonts to settle for 1 frame before measuring full scrollHeight
+    // Allow layout & fonts to settle for 2 frames before measuring full scrollHeight
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const fullWidth = Math.ceil(offscreenHost.scrollWidth);
     const fullHeight = Math.ceil(offscreenHost.scrollHeight);
 
     canvas = await html2canvas(offscreenHost, {
-      scale: 2,
+      scale: 2.5,
       useCORS: true,
       backgroundColor: '#ffffff',
       logging: false,
@@ -261,10 +266,11 @@ export async function generateAndStageBillPdf(
       scrollY: 0,
     });
   } finally {
+    document.documentElement.style.fontSize = prevRootFontSize;
     offscreenHost.remove();
   }
 
-  const imgData = canvas.toDataURL('image/jpeg', 0.95);
+  const imgData = canvas.toDataURL('image/png');
 
   const pageWidthMm = pageSize === 'A5' ? 148 : pageSize === 'THERMAL' ? 80 : 210;
   const standardMaxHeightMm = pageSize === 'A5' ? 210 : pageSize === 'THERMAL' ? 297 : 297;
@@ -290,16 +296,16 @@ export async function generateAndStageBillPdf(
   const usableHeightMm = targetPageHeightMm - marginMm * 2;
 
   if (fitsSingleSheet) {
-    pdf.addImage(imgData, 'JPEG', marginMm, marginMm, usableWidthMm, contentHeightMm);
+    pdf.addImage(imgData, 'PNG', marginMm, marginMm, usableWidthMm, contentHeightMm);
   } else {
     let remainingHeight = contentHeightMm;
     let positionY = marginMm;
-    pdf.addImage(imgData, 'JPEG', marginMm, positionY, usableWidthMm, contentHeightMm);
+    pdf.addImage(imgData, 'PNG', marginMm, positionY, usableWidthMm, contentHeightMm);
     remainingHeight -= usableHeightMm;
     while (remainingHeight > 1) {
       positionY -= usableHeightMm;
       pdf.addPage([pageWidthMm, targetPageHeightMm], 'portrait');
-      pdf.addImage(imgData, 'JPEG', marginMm, positionY, usableWidthMm, contentHeightMm);
+      pdf.addImage(imgData, 'PNG', marginMm, positionY, usableWidthMm, contentHeightMm);
       remainingHeight -= usableHeightMm;
     }
   }

@@ -1896,8 +1896,8 @@
   background: #ffffff;
   border: 1px solid #d4af37;
   border-radius: 12px;
-  width: 96vw;
-  max-width: 1140px;
+  width: 94vw;
+  max-width: 860px;
   max-height: 92vh;
   margin: auto;
   display: flex;
@@ -3967,9 +3967,9 @@
   .col-rate { width: 62px; min-width: 58px; }
   .col-amount { width: 84px; min-width: 76px; }
 
-  .print-modal-dialog,
-  .modal-dialog {
-    max-width: min(1040px, calc(100vw - 1.5rem)) !important;
+  .modal-dialog.print-modal-dialog,
+  .print-modal-dialog {
+    max-width: min(820px, calc(100vw - 2rem)) !important;
     max-height: calc(100vh - 1.5rem) !important;
   }
 }

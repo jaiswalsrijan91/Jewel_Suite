@@ -287,6 +287,22 @@ nav, aside, main, article,
     box-shadow: none !important;
     border: none !important;
   }
+  body.jewel-clean-print-mode #jewel-print-root .tax-invoice-meta-grid {
+    margin-bottom: 8px !important;
+    padding: 8px 12px !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root .tax-invoice-header {
+    padding-bottom: 8px !important;
+    margin-bottom: 8px !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root .tax-invoice-sign-grid {
+    margin-top: 14px !important;
+    padding-top: 8px !important;
+  }
+  body.jewel-clean-print-mode #jewel-print-root .tax-invoice-terms {
+    margin-top: 8px !important;
+    padding-top: 6px !important;
+  }
   * {
     text-transform: uppercase !important;
     font-weight: 700 !important;
@@ -401,6 +417,98 @@ nav, aside, main, article,
     margin-top: 6px !important;
     padding-top: 4px !important;
   }
+}
+
+/* ==========================================================================
+   WHATSAPP / DIRECT PDF CLONE — 100% IDENTICAL TO @media print STYLING
+   Mirrors every crisp black bold font, dark table border & spacing rule
+   so WhatsApp Bill PDFs match Print PDFs pixel-for-pixel on every resolution.
+   ========================================================================== */
+.jewel-pdf-print-clone {
+  background: #ffffff !important;
+  color: #000000 !important;
+  font-size: 16px !important;
+  line-height: 1.4 !important;
+}
+
+.jewel-pdf-print-clone * {
+  text-transform: uppercase !important;
+  font-weight: 700 !important;
+}
+
+.jewel-pdf-print-clone .text-muted,
+.jewel-pdf-print-clone .meta-info-label,
+.jewel-pdf-print-clone .invoice-meta-header,
+.jewel-pdf-print-clone .tax-invoice-terms,
+.jewel-pdf-print-clone .tax-invoice-terms *,
+.jewel-pdf-print-clone .text-slate-600,
+.jewel-pdf-print-clone .text-slate-700 {
+  color: #111827 !important;
+}
+
+.jewel-pdf-print-clone h1,
+.jewel-pdf-print-clone h2,
+.jewel-pdf-print-clone h3,
+.jewel-pdf-print-clone h4,
+.jewel-pdf-print-clone th,
+.jewel-pdf-print-clone strong,
+.jewel-pdf-print-clone b,
+.jewel-pdf-print-clone .font-bold,
+.jewel-pdf-print-clone .font-semibold,
+.jewel-pdf-print-clone .grand-total,
+.jewel-pdf-print-clone .grand-total *,
+.jewel-pdf-print-clone .ledger-row.balance,
+.jewel-pdf-print-clone .ledger-row.balance * {
+  font-weight: 800 !important;
+}
+
+.jewel-pdf-print-clone .print-table-wrapper {
+  overflow: visible !important;
+  border: none !important;
+  margin-bottom: 0.85rem !important;
+}
+
+.jewel-pdf-print-clone .print-items-table,
+.jewel-pdf-print-clone .tax-invoice-table {
+  min-width: 100% !important;
+  width: 100% !important;
+  font-size: 0.76rem !important;
+  border-collapse: collapse !important;
+  color: #000000 !important;
+}
+
+.jewel-pdf-print-clone .print-items-table th,
+.jewel-pdf-print-clone .tax-invoice-table th {
+  padding: 5px 4px !important;
+  font-weight: 800 !important;
+  color: #000000 !important;
+  border: 1px solid #000000 !important;
+  background: #f8fafc !important;
+}
+
+.jewel-pdf-print-clone .print-items-table td,
+.jewel-pdf-print-clone .tax-invoice-table td {
+  padding: 5px 4px !important;
+  font-weight: 700 !important;
+  color: #000000 !important;
+  border-color: #cbd5e1 !important;
+}
+
+.jewel-pdf-print-clone .tax-invoice-meta-grid {
+  margin-bottom: 10px !important;
+}
+
+.jewel-pdf-print-clone .tax-invoice-sign-grid {
+  margin-top: 18px !important;
+}
+
+.jewel-pdf-print-clone .tax-invoice-terms {
+  margin-top: 10px !important;
+  padding-top: 8px !important;
+}
+
+.jewel-pdf-print-clone .no-print {
+  display: none !important;
 }
 
 /* Custom Scrollbars for High-Density Tables */

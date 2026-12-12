@@ -1788,8 +1788,9 @@
     padding: 0.8rem 0.95rem;
   }
   .purchase-modal,
-  .tax-invoice-modal {
-    max-width: min(980px, calc(100vw - 1.5rem)) !important;
+  .tax-invoice-modal,
+  .modal-dialog.print-modal-dialog {
+    max-width: min(820px, calc(100vw - 2rem)) !important;
     max-height: calc(100vh - 1.5rem) !important;
   }
 }

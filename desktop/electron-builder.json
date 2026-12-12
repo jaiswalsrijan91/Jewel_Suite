@@ -30,7 +30,17 @@
     {
       "from": "../backend/node_modules",
       "to": "backend/node_modules",
-      "filter": ["**/*", "!**/*.d.ts", "!**/*.md", "!**/test/**", "!**/tests/**"]
+      "filter": [
+        "**/*",
+        "!**/*.d.ts",
+        "!**/*.md",
+        "!**/test/**",
+        "!**/tests/**",
+        "!@jewel-suite",
+        "!@jewel-suite/**",
+        "!jewel-suite",
+        "!jewel-suite/**"
+      ]
     },
     {
       "from": "../packages/licensing/package.json",
