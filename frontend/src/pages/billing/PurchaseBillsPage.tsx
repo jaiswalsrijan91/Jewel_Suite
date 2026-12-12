@@ -3,9 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import Decimal from 'decimal.js';
 import { purchaseApi } from '../../services/purchase';
 import { supplierApi, productApi, rateApi, customerApi } from '../../services/masters';
-import { settingsApi, ShopProfile, ShopReceivingAccount, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings } from '../../services/settings';
+import { settingsApi, ShopProfile, ShopReceivingAccount, ColumnVisibilityProfile, DEFAULT_COLUMN_VISIBILITY_PROFILE, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, resolveColumnProfile } from '../../services/settings';
 import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
+import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
+import { buildPurchaseBillWhatsAppText } from '../../utils/whatsappShare';
 import {
   DEFAULT_PRINT_SETTINGS,
   getActiveBillPrintProfile,
@@ -367,7 +369,7 @@ export const PurchaseBillsPage: React.FC = () => {
   const [supplierFilter, setSupplierFilter] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<string>('ALL');
   const [isLoadingRegistry, setIsLoadingRegistry] = useState<boolean>(false);
-  const [invoiceColumns, setInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
+  const [invoiceColumns, setInvoiceColumns] = useState<ColumnVisibilityProfile>(DEFAULT_COLUMN_VISIBILITY_PROFILE);
 
   // Load Reference Masters on Mount
   useEffect(() => {
@@ -402,7 +404,7 @@ export const PurchaseBillsPage: React.FC = () => {
       setMetals(allMetals);
       setPurities(allPurities);
       setShopProfile(profileRes);
-      setInvoiceColumns(columnsRes || DEFAULT_INVOICE_COLUMN_SETTINGS);
+      setInvoiceColumns(resolveColumnProfile(columnsRes || DEFAULT_INVOICE_COLUMN_SETTINGS, 'purchase'));
 
       if (supList.length > 0) {
         setSupplierId(supList[0].id);
@@ -6269,6 +6271,16 @@ export const PurchaseBillsPage: React.FC = () => {
                   onExportExcel={() => exportPurchaseBillToExcel(printBill, shopProfile)}
                   pdfLabel="Export PDF"
                   excelLabel="Export Excel"
+                />
+                <WhatsAppShareButton
+                  defaultPhone={printBill.supplier_phone || selectedSupplier?.phone || selectedSupplier?.alternate_phone}
+                  partyId={printBill.supplier_id}
+                  partyType="SUPPLIER"
+                  partyName={printBill.supplier_name}
+                  shopName={shopProfile?.name}
+                  documentNumber={printBill.purchase_number}
+                  pageSize={printSettings.page_size}
+                  buildMessage={() => buildPurchaseBillWhatsAppText(printBill, shopProfile)}
                 />
                 <button
                   type="button"

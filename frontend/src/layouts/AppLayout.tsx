@@ -1,18 +1,65 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { Sidebar } from '../components/Sidebar';
 import { Header } from '../components/Header';
-import { handleTallyKeyDown } from '../utils/tallyNavigation';
+import { handleTallyKeyDown, autoFillZeroIfBlankNumeric } from '../utils/tallyNavigation';
 import './AppLayout.css';
+
+const UI_SCALE_STORAGE_KEY = 'jewel_ui_scale';
+const SIDEBAR_STORAGE_KEY = 'jewel_sidebar_collapsed';
+const VALID_SCALES = ['AUTO', '75', '80', '85', '90', '95', '100', '110'];
 
 export const AppLayout: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(SIDEBAR_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [uiScale, setUiScale] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(UI_SCALE_STORAGE_KEY);
+      return saved && VALID_SCALES.includes(saved) ? saved : 'AUTO';
+    } catch {
+      return 'AUTO';
+    }
+  });
+
+  useEffect(() => {
+    if (uiScale === 'AUTO') {
+      document.documentElement.removeAttribute('data-ui-scale');
+    } else {
+      document.documentElement.setAttribute('data-ui-scale', uiScale);
+    }
+    try {
+      localStorage.setItem(UI_SCALE_STORAGE_KEY, uiScale);
+    } catch {}
+  }, [uiScale]);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? '1' : '0');
+      } catch {}
+      return next;
+    });
+  };
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       // Skip if a page/component already handled this shortcut (e.g., dropdown close or Tally field step)
       if (e.defaultPrevented) return;
+
+      // Ctrl + B = Toggle Sidebar for full-width billing space on 1366x768 & laptops
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'b' || e.key === 'B')) {
+        e.preventDefault();
+        toggleSidebar();
+        return;
+      }
 
       // Alt + Left = Back, Alt + Right = Forward (Aage)
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
@@ -98,15 +145,37 @@ export const AppLayout: React.FC = () => {
       }
     };
 
+    // Capture-phase listener: auto-fill "0" on any blank numeric column when pressing Tab or Enter
+    const onAutoZeroCapture = (e: KeyboardEvent) => {
+      if ((e.key !== 'Tab' && e.key !== 'Enter') || e.ctrlKey || e.metaKey || e.altKey) {
+        return;
+      }
+      const activeEl = document.activeElement as HTMLElement | null;
+      if (!activeEl) return;
+      if (e.key === 'Enter' && (e.shiftKey || activeEl.getAttribute('aria-expanded') === 'true')) {
+        return;
+      }
+      autoFillZeroIfBlankNumeric(activeEl);
+    };
+
+    window.addEventListener('keydown', onAutoZeroCapture, true);
     window.addEventListener('keydown', onGlobalKeyDown);
-    return () => window.removeEventListener('keydown', onGlobalKeyDown);
+    return () => {
+      window.removeEventListener('keydown', onAutoZeroCapture, true);
+      window.removeEventListener('keydown', onGlobalKeyDown);
+    };
   }, [navigate, location.pathname, location.key]);
 
   return (
     <div className="app-shell">
-      <Sidebar />
+      <Sidebar collapsed={sidebarCollapsed} />
       <div className="app-main-viewport">
-        <Header />
+        <Header
+          sidebarCollapsed={sidebarCollapsed}
+          onToggleSidebar={toggleSidebar}
+          uiScale={uiScale}
+          onChangeUiScale={setUiScale}
+        />
         <main className="app-content-area">
           <Outlet />
         </main>

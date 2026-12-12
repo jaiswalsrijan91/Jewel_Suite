@@ -1,25 +1,81 @@
 .app-header {
-  height: 60px;
+  height: var(--header-height, 56px);
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 1.5rem;
+  padding: 0 1.15rem;
+  gap: 0.75rem;
   flex-shrink: 0;
+  min-width: 0;
 }
 
 .header-left {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.header-nav-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-app);
+  color: var(--text-main);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  flex-shrink: 0;
+}
+
+.header-nav-btn:hover:not(:disabled) {
+  border-color: var(--gold-primary);
+  background: var(--bg-surface-hover);
+  color: var(--gold-primary);
+}
+
+.header-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
 }
 
 .header-title {
-  font-size: 0.95rem;
-  font-weight: 600;
+  font-size: 0.92rem;
+  font-weight: 700;
   color: var(--text-main);
   letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.header-scale-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.18rem 0.45rem;
+  border-radius: 5px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-app);
+  color: var(--text-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.header-scale-select {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-family: var(--font-mono);
+  cursor: pointer;
+  outline: none;
+  padding: 0;
 }
 
 .system-status-pills {
@@ -59,7 +115,8 @@
 .header-right {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.75rem;
+  flex-shrink: 0;
 }
 
 .header-clock {
@@ -137,4 +194,31 @@
   background: var(--danger-bg);
   color: var(--danger);
   border-color: rgba(239, 68, 68, 0.4);
+}
+
+/* Compact header adaptation on 1366x768 & smaller laptops */
+@media (max-width: 1420px) {
+  .app-header {
+    padding: 0 0.75rem;
+    gap: 0.5rem;
+  }
+  .header-left {
+    gap: 0.5rem;
+  }
+  .header-right {
+    gap: 0.45rem;
+  }
+  .status-db,
+  .status-offline {
+    display: none;
+  }
+}
+
+@media (max-width: 1180px) {
+  .header-title {
+    display: none;
+  }
+  .header-clock {
+    display: none;
+  }
 }

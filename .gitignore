@@ -22,6 +22,8 @@ issued_licenses/
 *.jslic
 data/vendors.json
 data/vendor_issuances.json
+data/whatsapp-auth/
+**/whatsapp-auth/
 test_electron_cjs.cjs
 
 # Environment Variables

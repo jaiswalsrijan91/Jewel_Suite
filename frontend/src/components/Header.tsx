@@ -1,12 +1,37 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { Database, ShieldCheck, LogOut, User as UserIcon, Clock, Key, AlertTriangle, ArrowLeft, ArrowRight } from 'lucide-react';
+import {
+  Database,
+  ShieldCheck,
+  LogOut,
+  User as UserIcon,
+  Clock,
+  Key,
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Monitor,
+} from 'lucide-react';
 import { licenseApi, ActivationStatus } from '../services/license.service';
 import { LicenseModal } from './LicenseModal';
 import './Header.css';
 
-export const Header: React.FC = () => {
+interface HeaderProps {
+  sidebarCollapsed?: boolean;
+  onToggleSidebar?: () => void;
+  uiScale?: string;
+  onChangeUiScale?: (scale: string) => void;
+}
+
+export const Header: React.FC<HeaderProps> = ({
+  sidebarCollapsed = false,
+  onToggleSidebar,
+  uiScale = 'AUTO',
+  onChangeUiScale,
+}) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, logout, health } = useAuth();
@@ -42,11 +67,22 @@ export const Header: React.FC = () => {
   return (
     <>
       <header className="app-header">
-        {/* Left: Back/Forward nav + Store identity & system tags */}
+        {/* Left: Sidebar toggle + Back/Forward nav + Store identity & system tags */}
         <div className="header-left">
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginRight: '6px' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', marginRight: '2px' }}>
+            {onToggleSidebar && (
+              <button
+                type="button"
+                className="header-nav-btn"
+                onClick={onToggleSidebar}
+                title={sidebarCollapsed ? 'Expand Sidebar (Ctrl+B)' : 'Collapse Sidebar for More Space (Ctrl+B)'}
+              >
+                {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+              </button>
+            )}
             <button
               type="button"
+              className="header-nav-btn"
               onClick={() => {
                 if (location.pathname !== '/dashboard') {
                   if (window.history.length > 1 && location.key !== 'default') {
@@ -58,37 +94,14 @@ export const Header: React.FC = () => {
               }}
               disabled={location.pathname === '/dashboard'}
               title="Back (Esc / Alt+←)"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                border: '1px solid rgba(212, 175, 55, 0.25)',
-                background: 'rgba(255, 255, 255, 0.04)',
-                color: location.pathname === '/dashboard' ? 'rgba(148, 163, 184, 0.35)' : '#e2e8f0',
-                cursor: location.pathname === '/dashboard' ? 'not-allowed' : 'pointer',
-              }}
             >
               <ArrowLeft size={14} />
             </button>
             <button
               type="button"
+              className="header-nav-btn"
               onClick={() => navigate(1)}
               title="Forward / Continue (Alt+→)"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                width: '28px',
-                height: '28px',
-                borderRadius: '6px',
-                border: '1px solid rgba(212, 175, 55, 0.25)',
-                background: 'rgba(255, 255, 255, 0.04)',
-                color: '#e2e8f0',
-                cursor: 'pointer',
-              }}
             >
               <ArrowRight size={14} />
             </button>
@@ -142,8 +155,32 @@ export const Header: React.FC = () => {
           </div>
         </div>
 
-        {/* Right: Clock, User profile pill, Logout */}
+        {/* Right: Display Scale, Clock, User profile pill, Logout */}
         <div className="header-right">
+          {onChangeUiScale && (
+            <div
+              className="header-scale-control"
+              title="Display Zoom / Resolution Scale (Auto adjusts for 1366×768, 1280×720, 1920×1080)"
+            >
+              <Monitor size={13} className="clock-icon" />
+              <select
+                className="header-scale-select"
+                value={uiScale}
+                onChange={(e) => onChangeUiScale(e.target.value)}
+                aria-label="Display Scale"
+              >
+                <option value="AUTO">AUTO</option>
+                <option value="75">75%</option>
+                <option value="80">80%</option>
+                <option value="85">85%</option>
+                <option value="90">90%</option>
+                <option value="95">95%</option>
+                <option value="100">100%</option>
+                <option value="110">110%</option>
+              </select>
+            </div>
+          )}
+
           <div className="header-clock font-mono">
             <Clock size={14} className="clock-icon" />
             <span>{time}</span>

@@ -26,6 +26,8 @@ import {
   PageSize,
   DocumentType,
   InvoiceColumnSettings,
+  ColumnVisibilityProfile,
+  DEFAULT_COLUMN_VISIBILITY_PROFILE,
   DEFAULT_INVOICE_COLUMN_SETTINGS,
   SecuritySettings,
   UpdateSecuritySettingsInput,
@@ -653,22 +655,79 @@ export class SettingsService {
 
   /**
    * Invoice Columns & Optional Fields Configuration
+   * Supports 4 independent profiles: retail, wholesale, purchase, girvi
+   * while preserving legacy top-level fields (mirrored to retail) for compatibility.
    */
+  private normalizeColumnProfile(
+    raw: Partial<ColumnVisibilityProfile> | null | undefined,
+    fallback: ColumnVisibilityProfile
+  ): ColumnVisibilityProfile {
+    const src = raw || {};
+    return {
+      show_tag_no: typeof src.show_tag_no === 'boolean' ? src.show_tag_no : fallback.show_tag_no,
+      show_tunch: typeof src.show_tunch === 'boolean' ? src.show_tunch : fallback.show_tunch,
+      show_less_weight: typeof src.show_less_weight === 'boolean' ? src.show_less_weight : fallback.show_less_weight,
+      show_net_weight: typeof src.show_net_weight === 'boolean' ? src.show_net_weight : fallback.show_net_weight,
+      show_badla: typeof src.show_badla === 'boolean' ? src.show_badla : fallback.show_badla,
+      show_wastage: typeof src.show_wastage === 'boolean' ? src.show_wastage : fallback.show_wastage,
+      show_making_charge: typeof src.show_making_charge === 'boolean' ? src.show_making_charge : fallback.show_making_charge,
+      show_fine_weight: typeof src.show_fine_weight === 'boolean' ? src.show_fine_weight : fallback.show_fine_weight,
+    };
+  }
+
   getInvoiceColumnSettings(): InvoiceColumnSettings {
-    return settingRepository.getJson<InvoiceColumnSettings>('invoice.columns', DEFAULT_INVOICE_COLUMN_SETTINGS);
+    const stored = settingRepository.getJson<Partial<InvoiceColumnSettings>>(
+      'invoice.columns',
+      DEFAULT_INVOICE_COLUMN_SETTINGS
+    );
+    const legacyBase = this.normalizeColumnProfile(stored, DEFAULT_COLUMN_VISIBILITY_PROFILE);
+    const retail = this.normalizeColumnProfile(stored?.retail, legacyBase);
+    const wholesale = this.normalizeColumnProfile(stored?.wholesale, legacyBase);
+    const purchase = this.normalizeColumnProfile(stored?.purchase, legacyBase);
+    const girvi = this.normalizeColumnProfile(stored?.girvi, legacyBase);
+
+    return {
+      ...retail,
+      retail,
+      wholesale,
+      purchase,
+      girvi,
+    };
   }
 
   updateInvoiceColumnSettings(data: Partial<InvoiceColumnSettings>, userId?: string): InvoiceColumnSettings {
     const current = this.getInvoiceColumnSettings();
+
+    const hasScopedPayload =
+      data.retail !== undefined ||
+      data.wholesale !== undefined ||
+      data.purchase !== undefined ||
+      data.girvi !== undefined;
+
+    const retail = data.retail !== undefined
+      ? this.normalizeColumnProfile(data.retail, current.retail)
+      : !hasScopedPayload
+        ? this.normalizeColumnProfile(data, current.retail)
+        : current.retail;
+
+    const wholesale = data.wholesale !== undefined
+      ? this.normalizeColumnProfile(data.wholesale, current.wholesale)
+      : current.wholesale;
+
+    const purchase = data.purchase !== undefined
+      ? this.normalizeColumnProfile(data.purchase, current.purchase)
+      : current.purchase;
+
+    const girvi = data.girvi !== undefined
+      ? this.normalizeColumnProfile(data.girvi, current.girvi)
+      : current.girvi;
+
     const updated: InvoiceColumnSettings = {
-      show_tag_no: typeof data.show_tag_no === 'boolean' ? data.show_tag_no : current.show_tag_no,
-      show_tunch: typeof data.show_tunch === 'boolean' ? data.show_tunch : current.show_tunch,
-      show_less_weight: typeof data.show_less_weight === 'boolean' ? data.show_less_weight : current.show_less_weight,
-      show_net_weight: typeof data.show_net_weight === 'boolean' ? data.show_net_weight : current.show_net_weight,
-      show_badla: typeof data.show_badla === 'boolean' ? data.show_badla : current.show_badla,
-      show_wastage: typeof data.show_wastage === 'boolean' ? data.show_wastage : current.show_wastage,
-      show_making_charge: typeof data.show_making_charge === 'boolean' ? data.show_making_charge : current.show_making_charge,
-      show_fine_weight: typeof data.show_fine_weight === 'boolean' ? data.show_fine_weight : current.show_fine_weight,
+      ...retail,
+      retail,
+      wholesale,
+      purchase,
+      girvi,
     };
 
     settingRepository.setJson('invoice.columns', updated);

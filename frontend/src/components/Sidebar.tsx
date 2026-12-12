@@ -22,7 +22,11 @@ interface NavSection {
   items: { label: string; path: string; badge?: string }[];
 }
 
-export const Sidebar: React.FC = () => {
+interface SidebarProps {
+  collapsed?: boolean;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({ collapsed = false }) => {
   const [modules, setModules] = useState<ModuleSettings>(DEFAULT_MODULE_SETTINGS);
 
   useEffect(() => {
@@ -126,7 +130,7 @@ export const Sidebar: React.FC = () => {
   ];
 
   return (
-    <aside className="sidebar">
+    <aside className={`sidebar${collapsed ? ' sidebar-collapsed' : ''}`}>
       {/* Brand Header */}
       <div className="sidebar-brand">
         <div className="brand-icon-wrapper">

@@ -22,6 +22,7 @@ import { girviController } from '../controllers/girvi.controller.js';
 import { savingSchemeController } from '../controllers/savingScheme.controller.js';
 import { reportsRoutes } from './reports.routes.js';
 import { settingsRoutes } from './settings.routes.js';
+import { whatsappRoutes } from './whatsapp.routes.js';
 import { userRoutes } from './user.routes.js';
 import { licenseRoutes } from './license.routes.js';
 import { requireAuth } from '../middleware/authMiddleware.js';
@@ -37,6 +38,7 @@ apiRouter.use(licenseGuard);
 
 apiRouter.use('/reports', reportsRoutes);
 apiRouter.use('/settings', settingsRoutes);
+apiRouter.use('/whatsapp', whatsappRoutes);
 apiRouter.use('/users', userRoutes);
 
 apiRouter.use('/auth', authRoutes);

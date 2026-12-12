@@ -1,6 +1,9 @@
 // backend/src/controllers/settings.controller.ts
 import { Request, Response, NextFunction } from 'express';
 import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { execFile, execFileSync } from 'child_process';
 import { settingsService } from '../services/settings.service.js';
 import { amcService } from '../services/amc.service.js';
 import { sendSuccess } from '../utils/response.js';
@@ -355,6 +358,96 @@ export class SettingsController {
       const userId = req.user?.id;
       const updated = settingsService.toggleModule(module, is_active, userId);
       sendSuccess(res, updated, `Module ${module} status updated successfully`);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Save a generated bill PDF to Downloads/JewelSuite-Bills and copy the PDF file to Windows Clipboard
+  // so pressing Ctrl+V in WhatsApp Web / Desktop immediately attaches the actual PDF file!
+  async stageWhatsAppPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { filename, pdfBase64 } = req.body || {};
+      if (!pdfBase64 || typeof pdfBase64 !== 'string') {
+        throw new BadRequestError('PDF data is required', 'MISSING_DATA');
+      }
+
+      const safeStem = String(filename || 'Jewel_Bill')
+        .replace(/\.pdf$/i, '')
+        .replace(/[^a-zA-Z0-9_-]+/g, '_')
+        .replace(/^_+|_+$/g, '')
+        .slice(0, 80) || 'Jewel_Bill';
+      const finalName = `${safeStem}.pdf`;
+
+      const billsDir = path.join(os.homedir(), 'Downloads', 'JewelSuite-Bills');
+      fs.mkdirSync(billsDir, { recursive: true });
+      const filePath = path.join(billsDir, finalName);
+
+      const cleanBase64 = pdfBase64.replace(/^data:[^,]*,/i, '').replace(/\s+/g, '');
+      const pdfBuffer = Buffer.from(cleanBase64, 'base64');
+      if (pdfBuffer.length < 100) {
+        throw new BadRequestError('Generated PDF appears empty or invalid', 'INVALID_PDF');
+      }
+
+      fs.writeFileSync(filePath, pdfBuffer);
+
+      let clipboardCopied = false;
+      if (process.platform === 'win32') {
+        try {
+          execFileSync(
+            'powershell.exe',
+            ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:JEWEL_PDF_PATH'],
+            {
+              env: { ...process.env, JEWEL_PDF_PATH: filePath },
+              windowsHide: true,
+              timeout: 8000,
+            }
+          );
+          clipboardCopied = true;
+        } catch {
+          clipboardCopied = false;
+        }
+      }
+
+      sendSuccess(
+        res,
+        {
+          filePath,
+          filename: finalName,
+          folderPath: billsDir,
+          clipboardCopied,
+        },
+        clipboardCopied
+          ? 'PDF saved and copied to clipboard for WhatsApp'
+          : 'PDF saved to Downloads/JewelSuite-Bills'
+      );
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Reveal a staged bill PDF inside Windows Explorer (strictly confined to Downloads/JewelSuite-Bills)
+  async revealWhatsAppPdf(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const { filePath } = req.body || {};
+      const billsDir = path.resolve(path.join(os.homedir(), 'Downloads', 'JewelSuite-Bills'));
+      const resolved = typeof filePath === 'string' && filePath.trim()
+        ? path.resolve(filePath)
+        : billsDir;
+
+      if (resolved !== billsDir && !resolved.startsWith(billsDir + path.sep)) {
+        throw new BadRequestError('Access denied outside JewelSuite-Bills folder', 'INVALID_PATH');
+      }
+
+      if (process.platform === 'win32') {
+        if (resolved !== billsDir && fs.existsSync(resolved)) {
+          execFile('explorer.exe', [`/select,${resolved}`], { windowsHide: false });
+        } else if (fs.existsSync(billsDir)) {
+          execFile('explorer.exe', [billsDir], { windowsHide: false });
+        }
+      }
+
+      sendSuccess(res, { opened: true }, 'Opened JewelSuite-Bills folder');
     } catch (err) {
       next(err);
     }

@@ -5,6 +5,8 @@ import { salesApi } from '../../services/sales';
 import { customerApi, rateApi } from '../../services/masters';
 import { settingsApi, ShopProfile, PrintSettings } from '../../services/settings';
 import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
+import { buildEstimateWhatsAppText } from '../../utils/whatsappShare';
 import {
   DEFAULT_PRINT_SETTINGS,
   getActiveBillPrintProfile,
@@ -619,6 +621,16 @@ export const EstimatesPage: React.FC = () => {
                     <span>Convert to Invoice</span>
                   </button>
                 )}
+                <WhatsAppShareButton
+                  defaultPhone={selectedEstimate.customer_phone}
+                  partyId={selectedEstimate.customer_id}
+                  partyType="CUSTOMER"
+                  partyName={selectedEstimate.customer_name}
+                  shopName={shopProfile?.name}
+                  documentNumber={selectedEstimate.estimate_number}
+                  pageSize={printSettings.page_size}
+                  buildMessage={() => buildEstimateWhatsAppText(selectedEstimate, shopProfile)}
+                />
                 <button type="button" className="btn btn-primary btn-sm" onClick={handlePrint}>
                   <Printer size={15} />
                   <span>Print Quotation</span>

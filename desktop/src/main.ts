@@ -1,8 +1,9 @@
-import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, screen, shell } from 'electron';
 import path from 'node:path';
 import fs from 'node:fs';
 import http from 'node:http';
-import { spawn, ChildProcess } from 'node:child_process';
+import { spawn, execFileSync, ChildProcess } from 'node:child_process';
+import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   getHardwareProfile,
@@ -242,20 +243,126 @@ function registerIpcHandlers() {
       mainWindow.webContents.print({ silent: false });
     }
   });
+
+  ipcMain.handle('jewel:open-external', async (_event, url: string) => {
+    try {
+      if (
+        typeof url !== 'string' ||
+        (!url.startsWith('https://web.whatsapp.com/') &&
+          !url.startsWith('https://wa.me/') &&
+          !url.startsWith('https://api.whatsapp.com/') &&
+          !url.startsWith('whatsapp://'))
+      ) {
+        return { success: false, error: 'Unsupported external URL' };
+      }
+      await shell.openExternal(url);
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to open external URL' };
+    }
+  });
+
+  ipcMain.handle(
+    'jewel:export-whatsapp-pdf',
+    async (_event, payload: { filename?: string; pageSize?: 'A4' | 'A5' | 'THERMAL' }) => {
+      if (!mainWindow) return { success: false, error: 'Main window unavailable' };
+      try {
+        const safeStem = String(payload?.filename || 'Jewel_Bill')
+          .replace(/\.pdf$/i, '')
+          .replace(/[^a-zA-Z0-9_-]+/g, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 80) || 'Jewel_Bill';
+        const finalName = `${safeStem}.pdf`;
+
+        const billsDir = path.join(app.getPath('downloads') || path.join(os.homedir(), 'Downloads'), 'JewelSuite-Bills');
+        fs.mkdirSync(billsDir, { recursive: true });
+        const filePath = path.join(billsDir, finalName);
+
+        const pdfOptions: Electron.PrintToPDFOptions = {
+          printBackground: true,
+          preferCSSPageSize: true,
+          pageSize:
+            payload?.pageSize === 'A5'
+              ? 'A5'
+              : payload?.pageSize === 'THERMAL'
+                ? { width: 3.15, height: 11.69 }
+                : 'A4',
+        };
+
+        const pdfBuffer = await mainWindow.webContents.printToPDF(pdfOptions);
+        fs.writeFileSync(filePath, pdfBuffer);
+
+        let clipboardCopied = false;
+        if (process.platform === 'win32') {
+          try {
+            execFileSync(
+              'powershell.exe',
+              ['-NoProfile', '-NonInteractive', '-Command', 'Set-Clipboard -LiteralPath $env:JEWEL_PDF_PATH'],
+              {
+                env: { ...process.env, JEWEL_PDF_PATH: filePath },
+                windowsHide: true,
+                timeout: 8000,
+              }
+            );
+            clipboardCopied = true;
+          } catch {
+            clipboardCopied = false;
+          }
+        }
+
+        return {
+          success: true,
+          filePath,
+          filename: finalName,
+          folderPath: billsDir,
+          clipboardCopied,
+          pdfBase64: pdfBuffer.toString('base64'),
+        };
+      } catch (err: any) {
+        return { success: false, error: err?.message || 'Failed to generate PDF' };
+      }
+    }
+  );
+
+  ipcMain.handle('jewel:reveal-file', async (_event, filePath: string) => {
+    try {
+      const billsDir = path.resolve(
+        path.join(app.getPath('downloads') || path.join(os.homedir(), 'Downloads'), 'JewelSuite-Bills')
+      );
+      const resolved = typeof filePath === 'string' && filePath.trim() ? path.resolve(filePath) : billsDir;
+      if (resolved !== billsDir && !resolved.startsWith(billsDir + path.sep)) {
+        return { success: false, error: 'Invalid path' };
+      }
+      if (resolved !== billsDir && fs.existsSync(resolved)) {
+        shell.showItemInFolder(resolved);
+      } else if (fs.existsSync(billsDir)) {
+        await shell.openPath(billsDir);
+      }
+      return { success: true };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Failed to open folder' };
+    }
+  });
 }
 
 /**
- * Creates the primary application window.
+ * Creates the primary application window adapted to the monitor's usable work area
+ * (1366x768, 1280x720, 1440x900, 1920x1080, 2K/4K).
  */
 function createMainWindow(port: number) {
+  const { width: workWidth, height: workHeight } = screen.getPrimaryDisplay().workAreaSize;
+  const shouldMaximize = workWidth <= 1440 || workHeight <= 860;
+  const initialWidth = Math.min(1440, workWidth);
+  const initialHeight = Math.min(920, workHeight);
+
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 920,
+    width: initialWidth,
+    height: initialHeight,
     minWidth: 1024,
-    minHeight: 700,
+    minHeight: 620,
     title: 'Jewel Suite ERP — Offline Jewellery Management & POS',
     icon: path.join(appDir, '../assets/icon.png'),
-    backgroundColor: '#0c0e14',
+    backgroundColor: '#FAF7F0',
     webPreferences: {
       preload: fs.existsSync(path.join(appDir, 'preload.cjs'))
         ? path.join(appDir, 'preload.cjs')
@@ -270,9 +377,29 @@ function createMainWindow(port: number) {
   // Remove default menu bar for clean modern POS look
   mainWindow.removeMenu();
 
+  // Enable Ctrl+/Ctrl-/Ctrl0 zoom shortcuts even with menu bar hidden
+  mainWindow.webContents.on('before-input-event', (event, input) => {
+    if ((input.control || input.meta) && !input.alt && input.type === 'keyDown') {
+      const currentZoom = mainWindow?.webContents.getZoomFactor() ?? 1;
+      if (input.key === '+' || input.key === '=') {
+        event.preventDefault();
+        mainWindow?.webContents.setZoomFactor(Math.min(1.5, Number((currentZoom + 0.05).toFixed(2))));
+      } else if (input.key === '-') {
+        event.preventDefault();
+        mainWindow?.webContents.setZoomFactor(Math.max(0.65, Number((currentZoom - 0.05).toFixed(2))));
+      } else if (input.key === '0') {
+        event.preventDefault();
+        mainWindow?.webContents.setZoomFactor(1);
+      }
+    }
+  });
+
   mainWindow.loadURL(`http://${SERVER_HOST}:${port}`);
 
   mainWindow.once('ready-to-show', () => {
+    if (shouldMaximize) {
+      mainWindow?.maximize();
+    }
     mainWindow?.show();
     mainWindow?.focus();
   });

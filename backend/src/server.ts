@@ -10,6 +10,7 @@ import { runMigrations } from './database/migrations/migrator.js';
 import { runSeeds } from './database/seeds/seeder.js';
 import { apiRouter } from './routes/index.js';
 import { errorHandler } from './middleware/errorHandler.js';
+import { whatsappService } from './services/whatsapp.service.js';
 
 export async function bootstrapApp(): Promise<express.Application> {
   ensureLocalDirectoriesExist();
@@ -28,6 +29,9 @@ export async function bootstrapApp(): Promise<express.Application> {
   // 2. Run seeders
   await runSeeds();
 
+  // 2b. Silently resume previously linked WhatsApp device (non-blocking)
+  whatsappService.autoResumeIfLinked();
+
   // 3. Setup Express
   const app = express();
 
@@ -36,7 +40,7 @@ export async function bootstrapApp(): Promise<express.Application> {
     credentials: true,
   }));
 
-  app.use(express.json());
+  app.use(express.json({ limit: '15mb' }));
 
   // Request logging
   app.use((req, _res, next) => {

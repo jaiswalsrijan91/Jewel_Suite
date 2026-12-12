@@ -13,7 +13,10 @@ import {
   UserDetail,
   ShopReceivingAccount,
   InvoiceColumnSettings,
+  ColumnVisibilityProfile,
+  ColumnProfileScope,
   DEFAULT_INVOICE_COLUMN_SETTINGS,
+  resolveColumnProfile,
   SecuritySettings,
   ModuleSettings,
   DEFAULT_MODULE_SETTINGS,
@@ -129,6 +132,7 @@ export const SettingsPage: React.FC = () => {
   const [modules, setModules] = useState<ModuleSettings>(DEFAULT_MODULE_SETTINGS);
   const [togglingModule, setTogglingModule] = useState<string | null>(null);
   const [invoiceColumns, setInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
+  const [activeColumnScope, setActiveColumnScope] = useState<ColumnProfileScope>('retail');
   const [togglingColumn, setTogglingColumn] = useState<string | null>(null);
   const [showAccountModal, setShowAccountModal] = useState<boolean>(false);
   const [editingAccount, setEditingAccount] = useState<ShopReceivingAccount | null>(null);
@@ -344,29 +348,29 @@ export const SettingsPage: React.FC = () => {
       setPrinting(
         printData
           ? {
-              ...printData,
-              show_header_on_gst: printData.show_header_on_gst ?? true,
-              show_header_on_non_gst: printData.show_header_on_non_gst ?? true,
-              gst_profile: { ...defaultGstProf, ...(printData.gst_profile || {}) },
-              non_gst_profile: { ...defaultNonGstProf, ...(printData.non_gst_profile || {}) },
-            }
+            ...printData,
+            show_header_on_gst: printData.show_header_on_gst ?? true,
+            show_header_on_non_gst: printData.show_header_on_non_gst ?? true,
+            gst_profile: { ...defaultGstProf, ...(printData.gst_profile || {}) },
+            non_gst_profile: { ...defaultNonGstProf, ...(printData.non_gst_profile || {}) },
+          }
           : {
-              show_logo: true,
-              show_shop_name: true,
-              show_address: true,
-              show_phone: true,
-              show_gstin: true,
-              show_pan: true,
-              show_header_on_gst: true,
-              show_header_on_non_gst: true,
-              gst_profile: defaultGstProf,
-              non_gst_profile: defaultNonGstProf,
-              invoice_footer: 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
-              terms_and_conditions: '1. All jewellery tested for purity.\n2. Making charges non-refundable.',
-              customer_copy: true,
-              shop_copy: true,
-              page_size: 'A4',
-            }
+            show_logo: true,
+            show_shop_name: true,
+            show_address: true,
+            show_phone: true,
+            show_gstin: true,
+            show_pan: true,
+            show_header_on_gst: true,
+            show_header_on_non_gst: true,
+            gst_profile: defaultGstProf,
+            non_gst_profile: defaultNonGstProf,
+            invoice_footer: 'Subject to local jurisdiction. Goods once sold will not be taken back without original bill.',
+            terms_and_conditions: '1. All jewellery tested for purity.\n2. Making charges non-refundable.',
+            customer_copy: true,
+            shop_copy: true,
+            page_size: 'A4',
+          }
       );
 
       setAmc(
@@ -604,19 +608,36 @@ export const SettingsPage: React.FC = () => {
     }
   };
 
-  // Toggle Invoice Column
-  const handleToggleInvoiceColumn = async (columnKey: keyof InvoiceColumnSettings, label: string) => {
-    const currentVal = !!invoiceColumns[columnKey];
+  // Toggle Invoice Column for the currently selected module scope (retail / wholesale / purchase / girvi)
+  const handleToggleInvoiceColumn = async (
+    scope: ColumnProfileScope,
+    columnKey: keyof ColumnVisibilityProfile,
+    label: string
+  ) => {
+    const scopeProfile = resolveColumnProfile(invoiceColumns, scope);
+    const currentVal = !!scopeProfile[columnKey];
     const newVal = !currentVal;
-    setTogglingColumn(columnKey);
+    const toggleId = `${scope}:${columnKey}`;
+    setTogglingColumn(toggleId);
     try {
-      const updated = await settingsApi.updateInvoiceColumns({ [columnKey]: newVal });
+      const updated = await settingsApi.updateInvoiceColumns({
+        [scope]: {
+          ...scopeProfile,
+          [columnKey]: newVal,
+        },
+      });
       setInvoiceColumns(updated);
+      const scopeLabels: Record<ColumnProfileScope, string> = {
+        retail: 'Retail Billing',
+        wholesale: 'Wholesale Billing',
+        purchase: 'Purchase Bills',
+        girvi: 'Girvi & Loans',
+      };
       showNotification(
         'success',
         newVal
-          ? `🟢 Column '${label}' is now VISIBLE on Invoices.`
-          : `⚪ Column '${label}' is now HIDDEN from Invoices and defaulted to zero.`
+          ? `🟢 '${label}' is now VISIBLE on ${scopeLabels[scope]}.`
+          : `⚪ '${label}' is now HIDDEN on ${scopeLabels[scope]} (other modules unchanged).`
       );
     } catch (err: any) {
       showNotification('error', err.message || `Failed to update '${label}' setting`);
@@ -669,19 +690,19 @@ export const SettingsPage: React.FC = () => {
         updatedList = receivingAccounts.map((a) =>
           a.id === editingAccount.id
             ? {
-                ...a,
-                account_name: accountForm.account_name.trim(),
-                account_type: accountForm.account_type,
-                bank_name: accountForm.bank_name.trim() || undefined,
-                account_number: accountForm.account_number.trim() || undefined,
-                ifsc: accountForm.ifsc.trim() || undefined,
-                upi_id: accountForm.upi_id.trim() || undefined,
-                is_default: accountForm.is_default,
-                is_active: accountForm.is_active,
-              }
+              ...a,
+              account_name: accountForm.account_name.trim(),
+              account_type: accountForm.account_type,
+              bank_name: accountForm.bank_name.trim() || undefined,
+              account_number: accountForm.account_number.trim() || undefined,
+              ifsc: accountForm.ifsc.trim() || undefined,
+              upi_id: accountForm.upi_id.trim() || undefined,
+              is_default: accountForm.is_default,
+              is_active: accountForm.is_active,
+            }
             : accountForm.is_default && a.account_type === accountForm.account_type
-            ? { ...a, is_default: false }
-            : a
+              ? { ...a, is_default: false }
+              : a
         );
       } else {
         const newAcc: ShopReceivingAccount = {
@@ -1706,132 +1727,255 @@ export const SettingsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* INVOICE COLUMNS CONFIGURATION */}
-              <div className="settings-card mt-6">
-                <div className="card-header flex justify-between items-center">
-                  <div>
-                    <h3 className="card-title font-serif flex items-center gap-2">
-                      <Columns size={18} className="text-gold" />
-                      <span>Invoice Columns & Field Visibility (बिल एवं चालान कॉलम विन्यास)</span>
-                    </h3>
-                    <p className="card-desc">
-                      Configure which item columns and calculations appear on your Invoices (Badla%, Waste%, Fine Wt, Less Wt, Tunch%, Making Charge, Tag No).
-                      Disabled columns are automatically hidden from Invoice tables and defaulted safely to zero.
-                    </p>
-                  </div>
-                  <div className="active-metals-counter badge-gold font-mono text-xs px-2.5 py-1 rounded">
-                    {[
-                      invoiceColumns.show_tag_no,
-                      invoiceColumns.show_tunch,
-                      invoiceColumns.show_less_weight,
-                      invoiceColumns.show_net_weight,
-                      invoiceColumns.show_badla,
-                      invoiceColumns.show_wastage,
-                      invoiceColumns.show_making_charge,
-                      invoiceColumns.show_fine_weight,
-                    ].filter(Boolean).length} / 8 Active
-                  </div>
-                </div>
+              {/* INVOICE COLUMNS CONFIGURATION — 4 INDEPENDENT PROFILES */}
+              {(() => {
+                const scopeTabs: {
+                  id: ColumnProfileScope;
+                  icon: string;
+                  label: string;
+                  hindi: string;
+                  desc: string;
+                  keys: (keyof ColumnVisibilityProfile)[];
+                }[] = [
+                  {
+                    id: 'retail',
+                    icon: '🛍️',
+                    label: 'Retail Billing',
+                    hindi: 'रिटेल बिल',
+                    desc: 'Customer counter sales, retail POS grid & retail invoice printouts.',
+                    keys: ['show_tag_no', 'show_tunch', 'show_less_weight', 'show_net_weight', 'show_badla', 'show_wastage', 'show_making_charge', 'show_fine_weight'],
+                  },
+                  {
+                    id: 'wholesale',
+                    icon: '💼',
+                    label: 'Wholesale Billing',
+                    hindi: 'थोक बिल',
+                    desc: 'B2B wholesale invoicing, fine-to-fine grid & wholesale memos.',
+                    keys: ['show_tag_no', 'show_tunch', 'show_less_weight', 'show_net_weight', 'show_badla', 'show_wastage', 'show_making_charge', 'show_fine_weight'],
+                  },
+                  {
+                    id: 'purchase',
+                    icon: '📦',
+                    label: 'Purchase Bills',
+                    hindi: 'खरीद बिल',
+                    desc: 'Supplier purchase inward entry grid & purchase voucher printouts.',
+                    keys: ['show_tag_no', 'show_tunch', 'show_less_weight', 'show_net_weight', 'show_badla', 'show_wastage', 'show_making_charge', 'show_fine_weight'],
+                  },
+                  {
+                    id: 'girvi',
+                    icon: '🏦',
+                    label: 'Girvi & Loans',
+                    hindi: 'गिरवी खाता',
+                    desc: 'Pledged jewellery ornament weight, purity & fine weight fields on Girvi entries.',
+                    keys: ['show_tunch', 'show_less_weight', 'show_net_weight', 'show_fine_weight'],
+                  },
+                ];
 
-                <div className="store-metals-grid">
-                  {[
-                    {
-                      key: 'show_tag_no' as keyof InvoiceColumnSettings,
-                      label: 'Tag No / Barcode',
-                      code: 'TAG_NO',
-                      icon: '🏷️',
-                      subtitle: 'Barcode tag or serial item code on invoice lines',
-                      badgeClass: 'metal-silver',
-                    },
-                    {
-                      key: 'show_tunch' as keyof InvoiceColumnSettings,
-                      label: 'Tunch% (Purity)',
-                      code: 'TUNCH_PERCENT',
-                      icon: '🎯',
-                      subtitle: 'Purity percentage (e.g. 91.6%) for pure fine weight calculation',
-                      badgeClass: 'metal-gold',
-                    },
-                    {
-                      key: 'show_less_weight' as keyof InvoiceColumnSettings,
-                      label: 'Less Weight (g)',
-                      code: 'LESS_WEIGHT',
-                      icon: '⚖️',
-                      subtitle: 'Deductions for stones, wax, enamel, and impurities',
-                      badgeClass: 'metal-silver',
-                    },
-                    {
-                      key: 'show_net_weight' as keyof InvoiceColumnSettings,
-                      label: 'Net Weight (g)',
-                      code: 'NET_WEIGHT',
-                      icon: '📊',
-                      subtitle: 'Calculated metal weight (Gross minus Less weight)',
-                      badgeClass: 'metal-gold',
-                    },
-                    {
-                      key: 'show_badla' as keyof InvoiceColumnSettings,
-                      label: 'Badla % (Fine Surcharge)',
-                      code: 'BADLA_PERCENT',
-                      icon: '🔄',
-                      subtitle: 'Commercial margin, market premium or fine weight addition %',
-                      badgeClass: 'metal-diamond',
-                    },
-                    {
-                      key: 'show_wastage' as keyof InvoiceColumnSettings,
-                      label: 'Waste % (Wastage / Kadhai)',
-                      code: 'WASTE_PERCENT',
-                      icon: '🧪',
-                      subtitle: 'Refining loss & casting wastage % added to fine weight',
-                      badgeClass: 'metal-platinum',
-                    },
-                    {
-                      key: 'show_making_charge' as keyof InvoiceColumnSettings,
-                      label: 'Making Charge / Labour',
-                      code: 'MAKING_CHARGE',
-                      icon: '🔨',
-                      subtitle: 'Labour charges (per gram, percentage, or flat amount)',
-                      badgeClass: 'metal-gold',
-                    },
-                    {
-                      key: 'show_fine_weight' as keyof InvoiceColumnSettings,
-                      label: 'Fine Weight (शुद्ध वजन)',
-                      code: 'FINE_WEIGHT',
-                      icon: '💎',
-                      subtitle: '24K calculated pure gold/silver weight column (Fine to Fine)',
-                      badgeClass: 'metal-diamond',
-                    },
-                  ].map((col) => {
-                    const isActive = !!invoiceColumns[col.key];
-                    const isToggling = togglingColumn === col.key;
-                    return (
-                      <div key={col.key} className={`store-metal-card ${col.badgeClass} ${isActive ? 'is-active' : 'is-inactive'}`}>
-                        <div className="metal-card-header">
-                          <div className="flex items-center gap-2">
-                            <span className="text-2xl">{col.icon}</span>
-                            <div>
-                              <h4 className="font-bold text-sm text-main">{col.label}</h4>
-                              <span className="font-mono text-xs text-muted uppercase">{col.code}</span>
+                const activeTabMeta = scopeTabs.find((t) => t.id === activeColumnScope) || scopeTabs[0];
+                const activeProfile = resolveColumnProfile(invoiceColumns, activeColumnScope);
+                const activeEnabledCount = activeTabMeta.keys.filter((k) => !!activeProfile[k]).length;
+
+                const allColumnCards: {
+                  key: keyof ColumnVisibilityProfile;
+                  label: string;
+                  code: string;
+                  icon: string;
+                  subtitle: string;
+                  badgeClass: string;
+                }[] = [
+                  {
+                    key: 'show_tag_no',
+                    label: 'Tag No / Barcode',
+                    code: 'TAG_NO',
+                    icon: '🏷️',
+                    subtitle: 'Barcode tag or serial item code on invoice lines',
+                    badgeClass: 'metal-silver',
+                  },
+                  {
+                    key: 'show_tunch',
+                    label: 'Tunch% (Purity)',
+                    code: 'TUNCH_PERCENT',
+                    icon: '🎯',
+                    subtitle: 'Purity percentage (e.g. 91.6%) for pure fine weight calculation',
+                    badgeClass: 'metal-gold',
+                  },
+                  {
+                    key: 'show_less_weight',
+                    label: 'Less Weight (g)',
+                    code: 'LESS_WEIGHT',
+                    icon: '⚖️',
+                    subtitle: 'Deductions for stones, wax, enamel, and impurities',
+                    badgeClass: 'metal-silver',
+                  },
+                  {
+                    key: 'show_net_weight',
+                    label: 'Net Weight (g)',
+                    code: 'NET_WEIGHT',
+                    icon: '📊',
+                    subtitle: 'Calculated metal weight (Gross minus Less weight)',
+                    badgeClass: 'metal-gold',
+                  },
+                  {
+                    key: 'show_badla',
+                    label: 'Badla % (Fine Surcharge)',
+                    code: 'BADLA_PERCENT',
+                    icon: '🔄',
+                    subtitle: 'Commercial margin, market premium or fine weight addition %',
+                    badgeClass: 'metal-diamond',
+                  },
+                  {
+                    key: 'show_wastage',
+                    label: 'Waste % (Wastage / Kadhai)',
+                    code: 'WASTE_PERCENT',
+                    icon: '🧪',
+                    subtitle: 'Refining loss & casting wastage % added to fine weight',
+                    badgeClass: 'metal-platinum',
+                  },
+                  {
+                    key: 'show_making_charge',
+                    label: 'Making Charge / Labour',
+                    code: 'MAKING_CHARGE',
+                    icon: '🔨',
+                    subtitle: 'Labour charges (per gram, percentage, or flat amount)',
+                    badgeClass: 'metal-gold',
+                  },
+                  {
+                    key: 'show_fine_weight',
+                    label: 'Fine Weight (शुद्ध वजन)',
+                    code: 'FINE_WEIGHT',
+                    icon: '💎',
+                    subtitle: '24K calculated pure gold/silver weight column (Fine to Fine)',
+                    badgeClass: 'metal-diamond',
+                  },
+                ];
+
+                const visibleCards = allColumnCards.filter((c) => activeTabMeta.keys.includes(c.key));
+
+                return (
+                  <div className="settings-card mt-6">
+                    <div className="card-header flex justify-between items-center">
+                      <div>
+                        <h3 className="card-title font-serif flex items-center gap-2">
+                          <Columns size={18} className="text-gold" />
+                          <span>Invoice Columns & Field Visibility (बिल एवं चालान कॉलम विन्यास)</span>
+                        </h3>
+                        <p className="card-desc">
+                          Configure item columns <strong>independently</strong> for Retail, Wholesale, Purchase, and Girvi &amp; Loans.
+                          Hiding a column in one module will NOT affect the other 3 modules.
+                        </p>
+                      </div>
+                      <div className="active-metals-counter badge-gold font-mono text-xs px-2.5 py-1 rounded">
+                        {activeTabMeta.label}: {activeEnabledCount} / {activeTabMeta.keys.length} Active
+                      </div>
+                    </div>
+
+                    {/* 4 Independent Module Selector Tabs */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        flexWrap: 'wrap',
+                        gap: '0.5rem',
+                        marginBottom: '0.9rem',
+                        paddingBottom: '0.75rem',
+                        borderBottom: '1px solid var(--border-subtle)',
+                      }}
+                    >
+                      {scopeTabs.map((tab) => {
+                        const tabProfile = resolveColumnProfile(invoiceColumns, tab.id);
+                        const tabCount = tab.keys.filter((k) => !!tabProfile[k]).length;
+                        const isSelected = activeColumnScope === tab.id;
+                        return (
+                          <button
+                            key={tab.id}
+                            type="button"
+                            onClick={() => setActiveColumnScope(tab.id)}
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.45rem',
+                              padding: '0.5rem 0.9rem',
+                              borderRadius: '8px',
+                              border: isSelected ? '1.5px solid var(--gold-primary)' : '1px solid var(--border-default)',
+                              background: isSelected ? 'var(--gold-subtle)' : 'var(--bg-surface)',
+                              color: isSelected ? 'var(--gold-primary)' : 'var(--text-main)',
+                              fontWeight: isSelected ? 700 : 600,
+                              fontSize: '0.8rem',
+                              cursor: 'pointer',
+                              transition: 'all 150ms ease',
+                            }}
+                          >
+                            <span>{tab.icon}</span>
+                            <span>{tab.label}</span>
+                            <span
+                              className="font-mono"
+                              style={{
+                                fontSize: '0.7rem',
+                                padding: '0.1rem 0.4rem',
+                                borderRadius: '999px',
+                                background: isSelected ? 'var(--gold-primary)' : 'var(--bg-app)',
+                                color: isSelected ? '#1A160F' : 'var(--text-muted)',
+                                fontWeight: 700,
+                              }}
+                            >
+                              {tabCount}/{tab.keys.length}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div
+                      style={{
+                        fontSize: '0.78rem',
+                        color: 'var(--text-muted)',
+                        marginBottom: '0.85rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.4rem',
+                      }}
+                    >
+                      <span>{activeTabMeta.icon}</span>
+                      <span>
+                        <strong>{activeTabMeta.label} ({activeTabMeta.hindi}):</strong> {activeTabMeta.desc}
+                      </span>
+                    </div>
+
+                    <div className="store-metals-grid">
+                      {visibleCards.map((col) => {
+                        const isActive = !!activeProfile[col.key];
+                        const isToggling = togglingColumn === `${activeColumnScope}:${col.key}`;
+                        return (
+                          <div key={`${activeColumnScope}-${col.key}`} className={`store-metal-card ${col.badgeClass} ${isActive ? 'is-active' : 'is-inactive'}`}>
+                            <div className="metal-card-header">
+                              <div className="flex items-center gap-2">
+                                <span className="text-2xl">{col.icon}</span>
+                                <div>
+                                  <h4 className="font-bold text-sm text-main">{col.label}</h4>
+                                  <span className="font-mono text-xs text-muted uppercase">{col.code}</span>
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                className={`btn btn-xs ${isActive ? 'btn-danger-outline' : 'btn-primary'}`}
+                                disabled={isToggling}
+                                onClick={() => handleToggleInvoiceColumn(activeColumnScope, col.key, col.label)}
+                              >
+                                {isToggling ? 'Updating...' : isActive ? 'Hide' : 'Show'}
+                              </button>
+                            </div>
+                            <p className="metal-card-desc">{col.subtitle}</p>
+                            <div className="metal-card-footer">
+                              <span className={`status-pill ${isActive ? 'active' : 'inactive'}`}>
+                                {isActive ? `✓ Visible on ${activeTabMeta.label}` : `✕ Hidden on ${activeTabMeta.label}`}
+                              </span>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            className={`btn btn-xs ${isActive ? 'btn-danger-outline' : 'btn-primary'}`}
-                            disabled={isToggling}
-                            onClick={() => handleToggleInvoiceColumn(col.key, col.label)}
-                          >
-                            {isToggling ? 'Updating...' : isActive ? 'Hide' : 'Show'}
-                          </button>
-                        </div>
-                        <p className="metal-card-desc">{col.subtitle}</p>
-                        <div className="metal-card-footer">
-                          <span className={`status-pill ${isActive ? 'active' : 'inactive'}`}>
-                            {isActive ? '✓ Visible on Invoices' : '✕ Hidden from Invoices'}
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           )}
 
@@ -1913,8 +2057,8 @@ export const SettingsPage: React.FC = () => {
                               {seq.doc_type === 'INVOICE'
                                 ? 'GST TAX INVOICE'
                                 : seq.doc_type === 'INVOICE_EXEMPT'
-                                ? 'NON-GST / EXEMPTED BILL'
-                                : seq.doc_type.replace(/_/g, ' ')}
+                                  ? 'NON-GST / EXEMPTED BILL'
+                                  : seq.doc_type.replace(/_/g, ' ')}
                             </td>
                             <td>
                               <input

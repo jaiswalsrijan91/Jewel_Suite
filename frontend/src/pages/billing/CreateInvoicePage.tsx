@@ -11,12 +11,15 @@ import {
   ShopReceivingAccount,
   InvoiceColumnSettings,
   DEFAULT_INVOICE_COLUMN_SETTINGS,
+  resolveColumnProfile,
   ModuleSettings,
   DEFAULT_MODULE_SETTINGS,
   PrintSettings,
 } from '../../services/settings';
 import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
+import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
+import { buildSalesInvoiceWhatsAppText } from '../../utils/whatsappShare';
 import {
   DEFAULT_PRINT_SETTINGS,
   getActiveBillPrintProfile,
@@ -388,8 +391,12 @@ export const CreateInvoicePage: React.FC = () => {
   const highlightedItemIndexRef = useRef(highlightedItemIndex);
   highlightedItemIndexRef.current = highlightedItemIndex;
 
-  // Invoice Column Visibility Settings
-  const [invoiceColumns, setInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
+  // Invoice Column Visibility Settings (independent Retail vs Wholesale profiles)
+  const [allInvoiceColumns, setAllInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
+  const invoiceColumns = useMemo(
+    () => resolveColumnProfile(allInvoiceColumns, isWholesale ? 'wholesale' : 'retail'),
+    [allInvoiceColumns, isWholesale]
+  );
 
   // Exchange Items State
   const [exchangeItems, setExchangeItems] = useState<ExchangeItemRow[]>([]);
@@ -426,7 +433,7 @@ export const CreateInvoicePage: React.FC = () => {
           setPrintSettings(normalizePrintSettings(printingRes));
         }
         if (invoiceColsRes) {
-          setInvoiceColumns(invoiceColsRes);
+          setAllInvoiceColumns(invoiceColsRes);
         }
         if (modulesRes) {
           setModules(modulesRes);
@@ -3309,7 +3316,7 @@ export const CreateInvoicePage: React.FC = () => {
     (invoiceColumns.show_badla ? 1 : 0) +
     (invoiceColumns.show_wastage ? 1 : 0) +
     (invoiceColumns.show_making_charge ? 1 : 0) +
-    (isWholesale || invoiceColumns.show_fine_weight ? 1 : 0) +
+    (invoiceColumns.show_fine_weight ? 1 : 0) +
     (isWholesale ? 0 : 2) +
     1;
 
@@ -3650,7 +3657,7 @@ export const CreateInvoicePage: React.FC = () => {
                 {invoiceColumns.show_badla && <th className="col-badla text-right" title="Badla% (Added to Fine Weight)">Badla% <span className="req-star">*</span></th>}
                 {invoiceColumns.show_wastage && <th className="col-waste text-right" title="Waste% (Added to Fine Weight)">Waste% <span className="req-star">*</span></th>}
                 {invoiceColumns.show_making_charge && <th className="col-making text-center">Making Charge <span className="req-star">*</span></th>}
-                {(isWholesale || invoiceColumns.show_fine_weight) && (
+                {invoiceColumns.show_fine_weight && (
                   <th className="col-fine text-right font-bold text-gold" title="Calculated Pure Fine Weight">
                     Fine Wt (g)
                   </th>
@@ -4229,7 +4236,7 @@ export const CreateInvoicePage: React.FC = () => {
                           </div>
                         </td>
                       )}
-                      {(isWholesale || invoiceColumns.show_fine_weight) && (
+                      {invoiceColumns.show_fine_weight && (
                         <td className="text-right">
                           <div
                             className="grid-readonly-cell fine font-mono font-bold text-gold"
@@ -4443,7 +4450,7 @@ export const CreateInvoicePage: React.FC = () => {
                     )}
                   </td>
                 )}
-                {(isWholesale || invoiceColumns.show_fine_weight) && (
+                {invoiceColumns.show_fine_weight && (
                   <td className="text-right font-mono font-bold text-gold whitespace-nowrap">
                     {calculations.metalBreakdowns.length === 0 ? (
                       <span>0.0000g</span>
@@ -4572,7 +4579,7 @@ export const CreateInvoicePage: React.FC = () => {
                   {invoiceColumns.show_badla && <th className="col-badla text-right" title="Badla% (Added to/Subtracted from Fine Weight)">Badla%</th>}
                   {invoiceColumns.show_wastage && <th className="col-waste text-right" title="Waste% (Refining / Melting Loss)">Waste%</th>}
                   {invoiceColumns.show_making_charge && <th className="col-making text-center" title="Making / Melting / Deduction Charge">Deduction</th>}
-                  {(isWholesale || invoiceColumns.show_fine_weight) && <th className="col-fine text-right">Fine Wt</th>}
+                  {invoiceColumns.show_fine_weight && <th className="col-fine text-right">Fine Wt</th>}
                   {!isWholesale && <th className="col-rate text-right" title="24K / Pure Metal Benchmark Rate (₹/g)">Rate/g (24K ₹) <span className="req-star">*</span></th>}
                   {!isWholesale && <th className="col-amount text-right" title="Calculated Total Exchange Amount">Amount (₹)</th>}
                   <th className="col-action text-center">✕</th>
@@ -4837,7 +4844,7 @@ export const CreateInvoicePage: React.FC = () => {
                           </div>
                         </td>
                       )}
-                      {(isWholesale || invoiceColumns.show_fine_weight) && (
+                      {invoiceColumns.show_fine_weight && (
                         <td className="text-right">
                           <div
                             className="grid-readonly-cell fine font-mono font-bold"
@@ -5037,7 +5044,7 @@ export const CreateInvoicePage: React.FC = () => {
                     </td>
                   )}
                   {/* Fine Wt Column */}
-                  {(isWholesale || invoiceColumns.show_fine_weight) && (
+                  {invoiceColumns.show_fine_weight && (
                     <td className="text-right font-mono font-bold text-muted whitespace-nowrap">
                       {calculations.exchangeMetalBreakdowns.length === 0 ? (
                         <span>0.0000g</span>
@@ -6250,15 +6257,29 @@ export const CreateInvoicePage: React.FC = () => {
               </div>
             )}
 
-            {/* Main Submit Button */}
-            <div className="summary-actions mt-4">
+            {/* Main Submit Actions: Save as Draft + Save & Finalize Bill */}
+            <div
+              className="summary-actions mt-4"
+              style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'stretch' }}
+            >
               <button
                 type="button"
-                className="btn btn-primary w-full btn-lg font-bold"
+                className="btn btn-secondary btn-lg font-bold"
+                style={{ flex: '1 1 150px' }}
+                onClick={() => handleSaveInvoice(false)}
+                disabled={isSubmitting}
+              >
+                <Save size={17} />
+                <span>{isSubmitting ? 'Saving...' : editDraftId ? 'Update Draft' : 'Save as Draft'}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg font-bold"
+                style={{ flex: '2 1 220px' }}
                 onClick={() => handleSaveInvoice(true)}
                 disabled={isSubmitting}
               >
-                <Save size={18} />
+                <CheckCircle size={18} />
                 <span>
                   {isSubmitting
                     ? 'Saving Bill...'
@@ -6937,6 +6958,16 @@ export const CreateInvoicePage: React.FC = () => {
                     pdfLabel="Export PDF"
                     excelLabel="Export Excel"
                   />
+                  <WhatsAppShareButton
+                    defaultPhone={createdInvoice.customer_phone || selectedCustomer?.phone || selectedCustomer?.alternate_phone}
+                    partyId={createdInvoice.customer_id}
+                    partyType="CUSTOMER"
+                    partyName={createdInvoice.customer_name}
+                    shopName={shopProfile?.name}
+                    documentNumber={createdInvoice.invoice_number}
+                    pageSize={printSettings.page_size}
+                    buildMessage={() => buildSalesInvoiceWhatsAppText(createdInvoice, shopProfile)}
+                  />
                   <button
                     type="button"
                     className="btn btn-primary btn-sm"
@@ -7287,7 +7318,7 @@ export const CreateInvoicePage: React.FC = () => {
                                 {invoiceColumns.show_less_weight && <th className="text-right">Less (g)</th>}
                                 {invoiceColumns.show_net_weight && <th className="text-right">Net (g)</th>}
                                 {invoiceColumns.show_tunch && <th className="text-right">Tunch %</th>}
-                                {(isWholesale || invoiceColumns.show_fine_weight) && <th className="text-right">Fine Wt</th>}
+                                {invoiceColumns.show_fine_weight && <th className="text-right">Fine Wt</th>}
                                 {invoiceColumns.show_making_charge && <th className="text-right">Deduct %</th>}
                                 {!isWholesale && <th className="text-right">Ex. Rate</th>}
                                 {!isWholesale && <th className="text-right">Credit / Jama Value (₹ - जमा)</th>}
@@ -7310,7 +7341,7 @@ export const CreateInvoicePage: React.FC = () => {
                                   {invoiceColumns.show_tunch && (
                                     <td className="text-right font-mono">{Number(exIt.tunch_percent || 0).toFixed(2)}%</td>
                                   )}
-                                  {(isWholesale || invoiceColumns.show_fine_weight) && (
+                                  {invoiceColumns.show_fine_weight && (
                                     <td className="text-right font-mono">{formatFineWeight(exIt.fine_weight, 4)}</td>
                                   )}
                                   {invoiceColumns.show_making_charge && (
@@ -7338,7 +7369,7 @@ export const CreateInvoicePage: React.FC = () => {
                                   <td className="text-right font-mono font-bold">{formatWeight(createdInvoice.exchange.total_net_weight, 3)}</td>
                                 )}
                                 {invoiceColumns.show_tunch && <td></td>}
-                                {(isWholesale || invoiceColumns.show_fine_weight) && (
+                                {invoiceColumns.show_fine_weight && (
                                   <td className="text-right font-mono font-bold">{formatFineWeight(createdInvoice.exchange.total_fine_weight, 4)}</td>
                                 )}
                                 {invoiceColumns.show_making_charge && <td></td>}
@@ -7462,13 +7493,13 @@ export const CreateInvoicePage: React.FC = () => {
                         const exItems = createdInvoice.exchange?.items || [];
                         const goldEx = isWholesaleCreatedBill
                           ? exItems
-                              .filter((ex: any) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
-                              .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
+                            .filter((ex: any) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
+                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
                           : 0;
                         const silverEx = isWholesaleCreatedBill
                           ? exItems
-                              .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
-                              .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
+                            .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
+                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
                           : 0;
                         const goldPay = (createdInvoice.payments || [])
                           .filter((p) => p.payment_mode === 'GOLD' && (isWholesaleCreatedBill || Number(p.amount || 0) === 0))

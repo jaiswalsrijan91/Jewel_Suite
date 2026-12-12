@@ -5,6 +5,12 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { girviApi } from '../../services/girvi';
 import { customerApi } from '../../services/masters';
+import {
+  settingsApi,
+  ColumnVisibilityProfile,
+  DEFAULT_COLUMN_VISIBILITY_PROFILE,
+  resolveColumnProfile,
+} from '../../services/settings';
 import { GirviLoan, GirviMetrics, Customer, GirviInterestType } from '../../types';
 import { CustomerSearchSelect } from '../../components/CustomerSearchSelect';
 import { CreateCustomerModal } from '../../components/CreateCustomerModal';
@@ -92,6 +98,7 @@ export const GirviLoansPage: React.FC = () => {
   const [grossWeight, setGrossWeight] = useState('');
   const [lessWeight, setLessWeight] = useState('0');
   const [tunchPercent, setTunchPercent] = useState('75');
+  const [girviColumns, setGirviColumns] = useState<ColumnVisibilityProfile>(DEFAULT_COLUMN_VISIBILITY_PROFILE);
   const [valuationRate, setValuationRate] = useState('15000');
   const [manualValuation, setManualValuation] = useState('');
   const [items, setItems] = useState<any[]>([]);
@@ -172,11 +179,18 @@ export const GirviLoansPage: React.FC = () => {
 
 
 
+  useEffect(() => {
+    settingsApi
+      .getInvoiceColumns()
+      .then((cols) => setGirviColumns(resolveColumnProfile(cols, 'girvi')))
+      .catch(() => {});
+  }, []);
+
   // Live item weight math
   const grossD = toDecimal(grossWeight);
-  const lessD = toDecimal(lessWeight);
+  const lessD = girviColumns.show_less_weight ? toDecimal(lessWeight) : new Decimal(0);
   const netD = grossD.gt(lessD) ? grossD.minus(lessD) : new Decimal(0);
-  const tunchD = toDecimal(tunchPercent);
+  const tunchD = girviColumns.show_tunch ? toDecimal(tunchPercent) : new Decimal(100);
   const fineD = netD.mul(tunchD).div(100);
   const rateD = toDecimal(valuationRate);
   const formulaValuationD = fineD.mul(rateD);
@@ -855,23 +869,25 @@ export const GirviLoansPage: React.FC = () => {
                   <h3 style={{ margin: 0, fontSize: '0.95rem', color: 'var(--gold-primary)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <ShieldCheck size={16} /> Collateral Item Pledged (Customer-Owned Jewellery)
                   </h3>
-                  <div style={{ display: 'flex', gap: '0.3rem' }}>
-                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Quick Touch:</span>
-                    <button
-                      type="button"
-                      onClick={() => setTunchPercent('75')}
-                      style={{ padding: '1px 6px', fontSize: '0.7rem', borderRadius: '4px', background: tunchPercent === '75' ? 'var(--gold-primary)' : 'var(--bg-surface-elevated)', color: tunchPercent === '75' ? '#000' : 'var(--text-main)', border: '1px solid var(--border-default)', cursor: 'pointer' }}
-                    >
-                      75 T (18K)
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTunchPercent('91.6')}
-                      style={{ padding: '1px 6px', fontSize: '0.7rem', borderRadius: '4px', background: tunchPercent === '91.6' ? 'var(--gold-primary)' : 'var(--bg-surface-elevated)', color: tunchPercent === '91.6' ? '#000' : 'var(--text-main)', border: '1px solid var(--border-default)', cursor: 'pointer' }}
-                    >
-                      91.6 T (22K)
-                    </button>
-                  </div>
+                  {girviColumns.show_tunch && (
+                    <div style={{ display: 'flex', gap: '0.3rem' }}>
+                      <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Quick Touch:</span>
+                      <button
+                        type="button"
+                        onClick={() => setTunchPercent('75')}
+                        style={{ padding: '1px 6px', fontSize: '0.7rem', borderRadius: '4px', background: tunchPercent === '75' ? 'var(--gold-primary)' : 'var(--bg-surface-elevated)', color: tunchPercent === '75' ? '#000' : 'var(--text-main)', border: '1px solid var(--border-default)', cursor: 'pointer' }}
+                      >
+                        75 T (18K)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTunchPercent('91.6')}
+                        style={{ padding: '1px 6px', fontSize: '0.7rem', borderRadius: '4px', background: tunchPercent === '91.6' ? 'var(--gold-primary)' : 'var(--bg-surface-elevated)', color: tunchPercent === '91.6' ? '#000' : 'var(--text-main)', border: '1px solid var(--border-default)', cursor: 'pointer' }}
+                      >
+                        91.6 T (22K)
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.75rem', marginBottom: '0.75rem' }}>
@@ -896,28 +912,32 @@ export const GirviLoansPage: React.FC = () => {
                       style={{ width: '100%', padding: '0.5rem', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: '4px', color: 'var(--text-main)' }}
                     />
                   </div>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Less Wt (g)</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="0.000"
-                      value={lessWeight}
-                      onChange={(e) => setLessWeight(parseDecimalInput(e.target.value, 3))}
-                      style={{ width: '100%', padding: '0.5rem', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: '4px', color: 'var(--text-main)' }}
-                    />
-                  </div>
-                  <div>
-                    <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Purity Tunch %</label>
-                    <input
-                      type="text"
-                      inputMode="decimal"
-                      placeholder="75"
-                      value={tunchPercent}
-                      onChange={(e) => setTunchPercent(parseDecimalInput(e.target.value, 2))}
-                      style={{ width: '100%', padding: '0.5rem', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: '4px', color: 'var(--text-main)' }}
-                    />
-                  </div>
+                  {girviColumns.show_less_weight && (
+                    <div>
+                      <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Less Wt (g)</label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="0.000"
+                        value={lessWeight}
+                        onChange={(e) => setLessWeight(parseDecimalInput(e.target.value, 3))}
+                        style={{ width: '100%', padding: '0.5rem', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: '4px', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                  )}
+                  {girviColumns.show_tunch && (
+                    <div>
+                      <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Purity Tunch %</label>
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        placeholder="75"
+                        value={tunchPercent}
+                        onChange={(e) => setTunchPercent(parseDecimalInput(e.target.value, 2))}
+                        style={{ width: '100%', padding: '0.5rem', background: 'var(--bg-input)', border: '1px solid var(--border-default)', borderRadius: '4px', color: 'var(--text-main)' }}
+                      />
+                    </div>
+                  )}
                   <div>
                     <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Rate (₹/g)</label>
                     <input
@@ -945,8 +965,17 @@ export const GirviLoansPage: React.FC = () => {
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                    Net Wt: <strong style={{ color: 'var(--text-main)' }}>{formatWeight(net)}g</strong> | Fine Wt:{' '}
-                    <strong style={{ color: 'var(--gold-primary)' }}>{formatFineWeight(fine)}g</strong> | Assessed Value:{' '}
+                    {girviColumns.show_net_weight && (
+                      <>
+                        Net Wt: <strong style={{ color: 'var(--text-main)' }}>{formatWeight(net)}g</strong> |{' '}
+                      </>
+                    )}
+                    {girviColumns.show_fine_weight && (
+                      <>
+                        Fine Wt: <strong style={{ color: 'var(--gold-primary)' }}>{formatFineWeight(fine)}g</strong> |{' '}
+                      </>
+                    )}
+                    Assessed Value:{' '}
                     <strong style={{ color: '#059669', fontSize: '0.9rem' }}>{formatCurrency(effectiveItemValuation)}</strong>
                   </div>
                   <button
@@ -988,7 +1017,11 @@ export const GirviLoansPage: React.FC = () => {
                         }}
                       >
                         <div>
-                          <strong>{it.description}</strong> - Net: {formatWeight(it.net_weight)}g ({it.tunch_percent}T), Fine: {formatFineWeight(it.fine_weight)}g, Assessed Val:{' '}
+                          <strong>{it.description}</strong>
+                          {' — '}Gross: {formatWeight(it.gross_weight)}g
+                          {girviColumns.show_net_weight ? `, Net: ${formatWeight(it.net_weight)}g` : ''}
+                          {girviColumns.show_tunch ? ` (${it.tunch_percent}T)` : ''}
+                          {girviColumns.show_fine_weight ? `, Fine: ${formatFineWeight(it.fine_weight)}g` : ''}, Assessed Val:{' '}
                           <span style={{ color: '#2ecc71', fontWeight: 700 }}>{formatCurrency(it.valuation_amount)}</span>
                         </div>
                         <button

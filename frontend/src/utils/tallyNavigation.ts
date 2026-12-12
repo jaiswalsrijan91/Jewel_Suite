@@ -100,6 +100,64 @@ export function getTallyScope(activeEl: HTMLElement): HTMLElement {
 }
 
 /**
+ * Determines whether an input element is a numeric data-entry column/field
+ * that should auto-fill "0" when left blank on Enter / Tab.
+ * Excludes text, search, phone, tag, description, date, password, email, and readonly/disabled inputs.
+ */
+export function isAutoZeroNumericInput(el: HTMLElement | null): el is HTMLInputElement {
+  if (!(el instanceof HTMLInputElement)) return false;
+  if (el.disabled || el.readOnly) return false;
+  if (el.dataset.autoZero === 'false') return false;
+
+  const type = (el.type || 'text').toLowerCase();
+  if (type !== 'number' && type !== 'text') return false;
+
+  if (el.dataset.autoZero === 'true') return true;
+  if (type === 'number') return true;
+
+  const inputMode = (el.inputMode || el.getAttribute('inputmode') || '').toLowerCase();
+  if (inputMode === 'decimal' || inputMode === 'numeric') return true;
+
+  // Signed numeric billing grid columns (e.g. Badla %, Waste % use inputMode="text" so "-" works)
+  if (
+    el.classList.contains('grid-input') &&
+    el.classList.contains('text-right') &&
+    el.classList.contains('font-mono')
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * If the given element is a blank numeric input, populates "0" via the native
+ * HTMLInputElement value setter and dispatches a bubbling "input" event so
+ * React controlled inputs immediately sync their state to "0".
+ */
+export function autoFillZeroIfBlankNumeric(el: HTMLElement | null): boolean {
+  if (!isAutoZeroNumericInput(el)) return false;
+  if (el.value.trim() !== '') return false;
+
+  try {
+    const nativeSetter = Object.getOwnPropertyDescriptor(
+      window.HTMLInputElement.prototype,
+      'value'
+    )?.set;
+    if (nativeSetter) {
+      nativeSetter.call(el, '0');
+    } else {
+      el.value = '0';
+    }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return true;
+  } catch (err) {
+    console.warn('[TallyNav] Auto-zero fill failed:', err);
+    return false;
+  }
+}
+
+/**
  * Main keydown handler implementing Tally Enter/Esc behavior
  */
 export function handleTallyKeyDown(
@@ -186,6 +244,9 @@ export function handleTallyKeyDown(
     if (activeEl.getAttribute('aria-expanded') === 'true') {
       return false;
     }
+
+    // Auto-fill "0" in blank numeric columns before advancing focus
+    autoFillZeroIfBlankNumeric(activeEl);
 
     if (currentIndex !== -1 && currentIndex + 1 < focusables.length) {
       if (options?.onCloseDropdown) {

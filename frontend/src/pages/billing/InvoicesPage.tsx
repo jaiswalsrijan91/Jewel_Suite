@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { salesApi, SalesInvoice, SalesInvoiceDetails } from '../../services/sales';
-import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings } from '../../services/settings';
+import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, resolveColumnProfile } from '../../services/settings';
 import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
+import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
+import { buildSalesInvoiceWhatsAppText } from '../../utils/whatsappShare';
 import {
   DEFAULT_PRINT_SETTINGS,
   getActiveBillPrintProfile,
@@ -67,7 +69,7 @@ export const InvoicesPage: React.FC = () => {
   const [showDetailModal, setShowDetailModal] = useState(false);
   const [shopProfile, setShopProfile] = useState<ShopProfile | null>(null);
   const [printSettings, setPrintSettings] = useState<PrintSettings>(DEFAULT_PRINT_SETTINGS);
-  const [invoiceColumns, setInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
+  const [allInvoiceColumns, setAllInvoiceColumns] = useState<InvoiceColumnSettings>(DEFAULT_INVOICE_COLUMN_SETTINGS);
 
   // Notification Toast
   const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -106,7 +108,7 @@ export const InvoicesPage: React.FC = () => {
 
   useEffect(() => {
     settingsApi.getShopProfile().then(setShopProfile).catch(() => {});
-    settingsApi.getInvoiceColumns().then(setInvoiceColumns).catch(() => {});
+    settingsApi.getInvoiceColumns().then(setAllInvoiceColumns).catch(() => {});
     settingsApi
       .getPrinting()
       .then((res) => setPrintSettings(normalizePrintSettings(res)))
@@ -122,7 +124,7 @@ export const InvoicesPage: React.FC = () => {
         settingsApi.getPrinting().catch(() => null),
       ]);
       if (cols) {
-        setInvoiceColumns(cols);
+        setAllInvoiceColumns(cols);
       }
       if (printingRes) {
         setPrintSettings(normalizePrintSettings(printingRes));
@@ -574,6 +576,7 @@ export const InvoicesPage: React.FC = () => {
             : 'SALES BILL (NON-GST)';
         const activePrintProfile = getActiveBillPrintProfile(printSettings, isGstModal);
         const showCustomerCard = shouldShowCustomerSection(printSettings, isGstModal);
+        const invoiceColumns = resolveColumnProfile(allInvoiceColumns, isWholesaleModal ? 'wholesale' : 'retail');
 
         return (
           <div className="modal-backdrop print-modal-backdrop">
@@ -596,6 +599,16 @@ export const InvoicesPage: React.FC = () => {
                     onExportExcel={() => exportSalesInvoiceToExcel(selectedInvoice, shopProfile)}
                     pdfLabel="Export PDF"
                     excelLabel="Export Excel"
+                  />
+                  <WhatsAppShareButton
+                    defaultPhone={selectedInvoice.customer_phone}
+                    partyId={selectedInvoice.customer_id}
+                    partyType="CUSTOMER"
+                    partyName={selectedInvoice.customer_name}
+                    shopName={shopProfile?.name}
+                    documentNumber={selectedInvoice.invoice_number}
+                    pageSize={printSettings.page_size}
+                    buildMessage={() => buildSalesInvoiceWhatsAppText(selectedInvoice, shopProfile)}
                   />
                   <button
                     type="button"

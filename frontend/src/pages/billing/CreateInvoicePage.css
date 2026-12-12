@@ -3937,6 +3937,50 @@
   border: 1px solid rgba(100, 116, 139, 0.3);
 }
 
+/* ==========================================================================
+   RESPONSIVE LAPTOP & 1366x768 COMPACT TUNING (Zero Double Padding & No Clipping)
+   ========================================================================== */
+@media screen and (max-width: 1440px), screen and (max-height: 820px) {
+  .pos-page-container {
+    padding: 0.25rem 0.25rem 1.75rem;
+  }
+  .pos-workstation-header {
+    margin-bottom: 0.65rem;
+    gap: 0.6rem;
+  }
+  .pos-main-title {
+    font-size: 1.3rem;
+  }
+  .col-tag { width: 84px; min-width: 78px; }
+  .col-desc { min-width: 85px; }
+  .col-metal { width: 64px; min-width: 60px; }
+  .col-purity { width: 60px; min-width: 56px; }
+  .col-gross { width: 58px; min-width: 54px; }
+  .col-less { width: 70px; min-width: 64px; }
+  .col-net { width: 58px; min-width: 54px; }
+  .col-tunch { width: 48px; min-width: 44px; }
+  .col-badla,
+  .col-waste,
+  .col-deduct { width: 52px; min-width: 46px; }
+  .col-making { width: 124px; min-width: 116px; }
+  .col-fine { width: 70px; min-width: 66px; }
+  .col-rate { width: 62px; min-width: 58px; }
+  .col-amount { width: 84px; min-width: 76px; }
+
+  .print-modal-dialog,
+  .modal-dialog {
+    max-width: min(1040px, calc(100vw - 1.5rem)) !important;
+    max-height: calc(100vh - 1.5rem) !important;
+  }
+}
+
+@media screen and (max-width: 1280px), screen and (max-height: 740px) {
+  .pos-page-container {
+    padding: 0.15rem 0.15rem 1.25rem;
+  }
+}
+
+
 
 
 

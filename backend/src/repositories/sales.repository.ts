@@ -202,7 +202,7 @@ export class SalesRepository {
       c.name AS customer_name,
       c.customer_code,
       c.customer_type,
-      c.phone AS customer_phone,
+      COALESCE(NULLIF(TRIM(c.phone), ''), NULLIF(TRIM(c.alternate_phone), '')) AS customer_phone,
       c.email AS customer_email,
       c.address AS customer_address,
       u.username AS creator_name

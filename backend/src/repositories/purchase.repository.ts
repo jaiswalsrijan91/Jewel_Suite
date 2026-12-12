@@ -244,7 +244,7 @@ export class PurchaseRepository {
         pb.*,
         s.name AS supplier_name,
         s.supplier_code,
-        s.phone AS supplier_phone,
+        COALESCE(NULLIF(TRIM(s.phone), ''), NULLIF(TRIM(s.alternate_phone), '')) AS supplier_phone,
         s.gstin AS supplier_gstin,
         u.username AS created_by_username
       FROM purchase_bills pb
@@ -273,7 +273,7 @@ export class PurchaseRepository {
         pb.*,
         s.name AS supplier_name,
         s.supplier_code,
-        s.phone AS supplier_phone,
+        COALESCE(NULLIF(TRIM(s.phone), ''), NULLIF(TRIM(s.alternate_phone), '')) AS supplier_phone,
         s.gstin AS supplier_gstin,
         u.username AS created_by_username
       FROM purchase_bills pb
@@ -412,7 +412,7 @@ export class PurchaseRepository {
         pb.*,
         s.name AS supplier_name,
         s.supplier_code,
-        s.phone AS supplier_phone,
+        COALESCE(NULLIF(TRIM(s.phone), ''), NULLIF(TRIM(s.alternate_phone), '')) AS supplier_phone,
         s.gstin AS supplier_gstin,
         u.username AS created_by_username
       FROM purchase_bills pb

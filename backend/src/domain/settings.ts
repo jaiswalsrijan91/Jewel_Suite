@@ -219,7 +219,7 @@ export interface AboutSystemInfo {
   support_email: string;
 }
 
-export interface InvoiceColumnSettings {
+export interface ColumnVisibilityProfile {
   show_tag_no: boolean;
   show_tunch: boolean;
   show_less_weight: boolean;
@@ -230,7 +230,16 @@ export interface InvoiceColumnSettings {
   show_fine_weight: boolean;
 }
 
-export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
+export type ColumnProfileScope = 'retail' | 'wholesale' | 'purchase' | 'girvi';
+
+export interface InvoiceColumnSettings extends ColumnVisibilityProfile {
+  retail: ColumnVisibilityProfile;
+  wholesale: ColumnVisibilityProfile;
+  purchase: ColumnVisibilityProfile;
+  girvi: ColumnVisibilityProfile;
+}
+
+export const DEFAULT_COLUMN_VISIBILITY_PROFILE: ColumnVisibilityProfile = {
   show_tag_no: true,
   show_tunch: true,
   show_less_weight: true,
@@ -239,6 +248,14 @@ export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
   show_wastage: true,
   show_making_charge: true,
   show_fine_weight: true,
+};
+
+export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
+  ...DEFAULT_COLUMN_VISIBILITY_PROFILE,
+  retail: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  wholesale: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  purchase: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  girvi: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
 };
 
 export interface SecuritySettings {

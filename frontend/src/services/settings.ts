@@ -7,7 +7,7 @@ export type TaxMode = 'INCLUSIVE' | 'EXCLUSIVE' | 'NO_TAX';
 export type PageSize = 'A4' | 'A5' | 'THERMAL';
 export type AMCStatus = 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'GRACE_PERIOD' | 'SUSPENDED';
 
-export interface InvoiceColumnSettings {
+export interface ColumnVisibilityProfile {
   show_tag_no: boolean;
   show_tunch: boolean;
   show_less_weight: boolean;
@@ -18,7 +18,16 @@ export interface InvoiceColumnSettings {
   show_fine_weight: boolean;
 }
 
-export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
+export type ColumnProfileScope = 'retail' | 'wholesale' | 'purchase' | 'girvi';
+
+export interface InvoiceColumnSettings extends ColumnVisibilityProfile {
+  retail?: ColumnVisibilityProfile;
+  wholesale?: ColumnVisibilityProfile;
+  purchase?: ColumnVisibilityProfile;
+  girvi?: ColumnVisibilityProfile;
+}
+
+export const DEFAULT_COLUMN_VISIBILITY_PROFILE: ColumnVisibilityProfile = {
   show_tag_no: true,
   show_tunch: true,
   show_less_weight: true,
@@ -28,6 +37,46 @@ export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
   show_making_charge: true,
   show_fine_weight: true,
 };
+
+export const DEFAULT_INVOICE_COLUMN_SETTINGS: InvoiceColumnSettings = {
+  ...DEFAULT_COLUMN_VISIBILITY_PROFILE,
+  retail: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  wholesale: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  purchase: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+  girvi: { ...DEFAULT_COLUMN_VISIBILITY_PROFILE },
+};
+
+/**
+ * Resolves the column visibility profile for a specific module scope
+ * ('retail' | 'wholesale' | 'purchase' | 'girvi') with safe fallback to legacy top-level flags.
+ */
+export function resolveColumnProfile(
+  settings: Partial<InvoiceColumnSettings> | null | undefined,
+  scope: ColumnProfileScope
+): ColumnVisibilityProfile {
+  const legacyBase: ColumnVisibilityProfile = {
+    show_tag_no: settings?.show_tag_no ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_tag_no,
+    show_tunch: settings?.show_tunch ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_tunch,
+    show_less_weight: settings?.show_less_weight ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_less_weight,
+    show_net_weight: settings?.show_net_weight ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_net_weight,
+    show_badla: settings?.show_badla ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_badla,
+    show_wastage: settings?.show_wastage ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_wastage,
+    show_making_charge: settings?.show_making_charge ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_making_charge,
+    show_fine_weight: settings?.show_fine_weight ?? DEFAULT_COLUMN_VISIBILITY_PROFILE.show_fine_weight,
+  };
+  const scoped = settings?.[scope];
+  if (!scoped) return legacyBase;
+  return {
+    show_tag_no: typeof scoped.show_tag_no === 'boolean' ? scoped.show_tag_no : legacyBase.show_tag_no,
+    show_tunch: typeof scoped.show_tunch === 'boolean' ? scoped.show_tunch : legacyBase.show_tunch,
+    show_less_weight: typeof scoped.show_less_weight === 'boolean' ? scoped.show_less_weight : legacyBase.show_less_weight,
+    show_net_weight: typeof scoped.show_net_weight === 'boolean' ? scoped.show_net_weight : legacyBase.show_net_weight,
+    show_badla: typeof scoped.show_badla === 'boolean' ? scoped.show_badla : legacyBase.show_badla,
+    show_wastage: typeof scoped.show_wastage === 'boolean' ? scoped.show_wastage : legacyBase.show_wastage,
+    show_making_charge: typeof scoped.show_making_charge === 'boolean' ? scoped.show_making_charge : legacyBase.show_making_charge,
+    show_fine_weight: typeof scoped.show_fine_weight === 'boolean' ? scoped.show_fine_weight : legacyBase.show_fine_weight,
+  };
+}
 
 export interface ModuleSettings {
   retail_enabled: boolean;

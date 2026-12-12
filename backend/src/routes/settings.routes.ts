@@ -73,3 +73,7 @@ settingsRoutes.get('/security', requireRole('ADMIN'), (req, res, next) => settin
 settingsRoutes.put('/security', requireRole('ADMIN'), (req, res, next) => settingsController.updateSecuritySettings(req, res, next));
 settingsRoutes.post('/security/verify-config', (req, res, next) => settingsController.verifyConfigPassword(req, res, next));
 settingsRoutes.post('/security/verify-display-mode', (req, res, next) => settingsController.verifyDisplayModePin(req, res, next));
+
+// WhatsApp Bill PDF Staging & Explorer Reveal (accessible to both Admin & Billing Staff)
+settingsRoutes.post('/whatsapp-pdf', (req, res, next) => settingsController.stageWhatsAppPdf(req, res, next));
+settingsRoutes.post('/whatsapp-pdf/reveal', (req, res, next) => settingsController.revealWhatsAppPdf(req, res, next));

@@ -4,6 +4,12 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { girviApi } from '../../services/girvi';
+import {
+  settingsApi,
+  ColumnVisibilityProfile,
+  DEFAULT_COLUMN_VISIBILITY_PROFILE,
+  resolveColumnProfile,
+} from '../../services/settings';
 import { GirviLoan } from '../../types';
 import { ArrowLeft, Landmark, DollarSign, ShieldCheck, CheckCircle2, X, ShieldAlert } from 'lucide-react';
 import './Girvi.css';
@@ -13,6 +19,7 @@ export const GirviDetailPage: React.FC = () => {
   const navigate = useNavigate();
 
   const [loan, setLoan] = useState<GirviLoan | null>(null);
+  const [girviColumns, setGirviColumns] = useState<ColumnVisibilityProfile>(DEFAULT_COLUMN_VISIBILITY_PROFILE);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -41,6 +48,10 @@ export const GirviDetailPage: React.FC = () => {
 
   useEffect(() => {
     loadLoan();
+    settingsApi
+      .getInvoiceColumns()
+      .then((cols) => setGirviColumns(resolveColumnProfile(cols, 'girvi')))
+      .catch(() => {});
   }, [id]);
 
   const handleDisburse = async () => {
@@ -270,10 +281,10 @@ export const GirviDetailPage: React.FC = () => {
               <th>Description</th>
               <th>Metal / Purity</th>
               <th>Gross Wt</th>
-              <th>Less Wt</th>
-              <th>Net Wt</th>
-              <th>Tunch %</th>
-              <th>Fine Wt</th>
+              {girviColumns.show_less_weight && <th>Less Wt</th>}
+              {girviColumns.show_net_weight && <th>Net Wt</th>}
+              {girviColumns.show_tunch && <th>Tunch %</th>}
+              {girviColumns.show_fine_weight && <th>Fine Wt</th>}
               <th>Valuation Rate</th>
               <th>Total Valuation</th>
               <th>Custody Status</th>
@@ -285,10 +296,10 @@ export const GirviDetailPage: React.FC = () => {
                 <td><strong>{it.description}</strong></td>
                 <td>{it.metal_name || 'Gold'} / {it.purity_name || '22K'}</td>
                 <td>{it.gross_weight}g</td>
-                <td>{it.less_weight}g</td>
-                <td><strong>{it.net_weight}g</strong></td>
-                <td>{it.tunch_percent}%</td>
-                <td style={{ color: '#d4af37' }}><strong>{it.fine_weight}g</strong></td>
+                {girviColumns.show_less_weight && <td>{it.less_weight}g</td>}
+                {girviColumns.show_net_weight && <td><strong>{it.net_weight}g</strong></td>}
+                {girviColumns.show_tunch && <td>{it.tunch_percent}%</td>}
+                {girviColumns.show_fine_weight && <td style={{ color: '#d4af37' }}><strong>{it.fine_weight}g</strong></td>}
                 <td>₹{it.valuation_rate.toLocaleString('en-IN')}</td>
                 <td style={{ color: '#2ecc71', fontWeight: 600 }}>₹{it.valuation_amount.toLocaleString('en-IN')}</td>
                 <td>
