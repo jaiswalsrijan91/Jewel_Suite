@@ -732,8 +732,9 @@ export const InvoicesPage: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Items Table with Responsive Column Visibility */}
+                {/* Items Table with Responsive Column Visibility (hidden on standalone 0-item Bhav Cut / Payment vouchers) */}
                 {(() => {
+                  if ((selectedInvoice.items || []).length === 0) return null;
                   const hasRealTags = (selectedInvoice.items || []).some(
                     (it) => it.tag_no && it.tag_no.trim() !== '' && !/^TAG-\d+-\d+$/i.test(it.tag_no.trim()) && !/^TAG-[A-Z0-9]+-\d+$/i.test(it.tag_no.trim())
                   );
@@ -1164,25 +1165,27 @@ export const InvoicesPage: React.FC = () => {
                       <div className="ledger-row font-bold text-slate-800 border-b pb-1 mb-1">
                         <span>WHOLESALE FINE-TO-FINE SETTLEMENT</span>
                       </div>
-                      <div className="ledger-row highlight">
-                        <span>Total Billable Fine Wt:</span>
-                        <strong className="font-mono font-bold text-amber-800">
-                          {formatFineWeight(
-                            (selectedInvoice.items || []).reduce((acc, it) => {
-                              const gross = Number(it.gross_weight || 0);
-                              const less = Number(it.less_weight || 0);
-                              const net = Number(it.net_weight || Math.max(0, gross - less));
-                              const tunch = Number(it.tunch_percent || 0);
-                              const pureFine = Number(it.fine_weight || (net * tunch) / 100);
-                              const badlaPercent = Number(it.badla_percent ?? 0);
-                              const wastagePercent = Number(it.wastage_percent ?? 0);
-                              const additionWeight = Number(it.wastage_weight ?? (((pureFine * badlaPercent) / 100) + ((net * wastagePercent) / 100)));
-                              return acc + Number(it.billable_weight ?? (additionWeight !== 0 ? Math.max(0, pureFine + additionWeight) : pureFine));
-                            }, 0),
-                            4
-                          )}g
-                        </strong>
-                      </div>
+                      {(selectedInvoice.items || []).length > 0 && (
+                        <div className="ledger-row highlight">
+                          <span>Total Billable Fine Wt:</span>
+                          <strong className="font-mono font-bold text-amber-800">
+                            {formatFineWeight(
+                              (selectedInvoice.items || []).reduce((acc, it) => {
+                                const gross = Number(it.gross_weight || 0);
+                                const less = Number(it.less_weight || 0);
+                                const net = Number(it.net_weight || Math.max(0, gross - less));
+                                const tunch = Number(it.tunch_percent || 0);
+                                const pureFine = Number(it.fine_weight || (net * tunch) / 100);
+                                const badlaPercent = Number(it.badla_percent ?? 0);
+                                const wastagePercent = Number(it.wastage_percent ?? 0);
+                                const additionWeight = Number(it.wastage_weight ?? (((pureFine * badlaPercent) / 100) + ((net * wastagePercent) / 100)));
+                                return acc + Number(it.billable_weight ?? (additionWeight !== 0 ? Math.max(0, pureFine + additionWeight) : pureFine));
+                              }, 0),
+                              4
+                            )}g
+                          </strong>
+                        </div>
+                      )}
 
                       {selectedInvoice.exchange && Number(selectedInvoice.exchange.total_fine_weight || 0) > 0 && (
                         <div className="ledger-row text-rose-600">
@@ -1231,7 +1234,11 @@ export const InvoicesPage: React.FC = () => {
                         const silverCutRate = Number(selectedInvoice.silver_rate_cut_rate || 0);
                         const silverCutAmt = Number(selectedInvoice.silver_rate_cut_amount || 0);
                         const totalCutFine = (goldCutRate > 0 ? goldCutWt : 0) + (silverCutRate > 0 ? silverCutWt : 0);
-                        const balFine = totalBillableFine - exchFine - paidFine - totalCutFine;
+                        const isZeroItemWholesaleModal = (selectedInvoice.items || []).length === 0 && exchFine <= 0.0005;
+                        const priorFineForModal = isZeroItemWholesaleModal
+                          ? Number(selectedInvoice.previous_gold_balance || 0) + Number(selectedInvoice.previous_silver_balance || 0)
+                          : 0;
+                        const balFine = (isZeroItemWholesaleModal ? priorFineForModal : totalBillableFine) - exchFine - paidFine - totalCutFine;
                         const isSettled = Math.abs(balFine) <= 0.0005;
                         return (
                           <>
@@ -1339,8 +1346,8 @@ export const InvoicesPage: React.FC = () => {
                           (ex.metal_name || '').toUpperCase().includes('SILVER')
                         );
 
-                        const hasGold = goldItems.length > 0 || exchGold.length > 0;
-                        const hasSilver = silverItems.length > 0 || exchSilver.length > 0;
+                        const hasGold = goldItems.length > 0 || exchGold.length > 0 || Number(selectedInvoice.gold_rate_cut_rate || 0) > 0;
+                        const hasSilver = silverItems.length > 0 || exchSilver.length > 0 || Number(selectedInvoice.silver_rate_cut_rate || 0) > 0;
                         if (!hasGold && !hasSilver) return null;
 
                         const calcFine = (arr: any[]) =>
@@ -1398,38 +1405,48 @@ export const InvoicesPage: React.FC = () => {
                             </div>
                             {hasGold && (
                               <div className="text-2xs font-mono leading-tight py-0.5">
-                                <strong>🟡 Gold Fine Diff:</strong> {formatFineWeight(goldSaleF, 4)}g − {formatFineWeight(goldRetF, 4)}g = <strong>{formatFineWeight(goldBalF, 4)}g</strong>
+                                {(goldItems.length > 0 || exchGold.length > 0) && (
+                                  <>
+                                    <strong>🟡 Gold Fine Diff:</strong> {formatFineWeight(goldSaleF, 4)}g − {formatFineWeight(goldRetF, 4)}g = <strong>{formatFineWeight(goldBalF, 4)}g</strong>
+                                  </>
+                                )}
                                 {(savedGoldCutRate > 0 || goldRetF > 0) && Math.abs(goldCutDispWt) > 0.0005 && goldDiffRate > 0 ? (
                                   <>
-                                    <br />
+                                    {(goldItems.length > 0 || exchGold.length > 0) && <br />}
                                     <span className="text-amber-900 font-semibold">
-                                      ↳ Rate Cut on Diff: {formatFineWeight(goldCutDispWt, 4)}g @ ₹{formatMetalRate(goldDiffRate)}/g = <strong>{formatCurrency(goldDiffMetalA)}</strong>
+                                      {goldItems.length > 0 || exchGold.length > 0 ? '↳ Rate Cut on Diff:' : '🟡 Gold Bhav Cut (Khata):'}{' '}
+                                      {formatFineWeight(goldCutDispWt, 3)}g @ ₹{formatMetalRate(goldDiffRate)}/g = <strong>{formatCurrency(goldDiffMetalA)}</strong>
                                     </span>
                                   </>
-                                ) : (
+                                ) : (goldItems.length > 0 || exchGold.length > 0) ? (
                                   <>
                                     <br />
                                     <span className="text-muted">↳ Gold Amt: {formatCurrency(goldSaleA)} − {formatCurrency(goldRetA)} = <strong>{formatCurrency(goldBalA)}</strong></span>
                                   </>
-                                )}
+                                ) : null}
                               </div>
                             )}
                             {hasSilver && (
                               <div className="text-2xs font-mono leading-tight py-0.5 mt-1 border-t border-dashed">
-                                <strong>⚪ Silver Fine Diff:</strong> {formatFineWeight(silverSaleF, 4)}g − {formatFineWeight(silverRetF, 4)}g = <strong>{formatFineWeight(silverBalF, 4)}g</strong>
+                                {(silverItems.length > 0 || exchSilver.length > 0) && (
+                                  <>
+                                    <strong>⚪ Silver Fine Diff:</strong> {formatFineWeight(silverSaleF, 4)}g − {formatFineWeight(silverRetF, 4)}g = <strong>{formatFineWeight(silverBalF, 4)}g</strong>
+                                  </>
+                                )}
                                 {(savedSilverCutRate > 0 || silverRetF > 0) && Math.abs(silverCutDispWt) > 0.0005 && silverDiffRate > 0 ? (
                                   <>
-                                    <br />
+                                    {(silverItems.length > 0 || exchSilver.length > 0) && <br />}
                                     <span className="text-slate-700 font-semibold">
-                                      ↳ Rate Cut on Diff: {formatFineWeight(silverCutDispWt, 4)}g @ ₹{formatMetalRate(silverDiffRate)}/g = <strong>{formatCurrency(silverDiffMetalA)}</strong>
+                                      {silverItems.length > 0 || exchSilver.length > 0 ? '↳ Rate Cut on Diff:' : '⚪ Silver Bhav Cut (Khata):'}{' '}
+                                      {formatFineWeight(silverCutDispWt, 3)}g @ ₹{formatMetalRate(silverDiffRate)}/g = <strong>{formatCurrency(silverDiffMetalA)}</strong>
                                     </span>
                                   </>
-                                ) : (
+                                ) : (silverItems.length > 0 || exchSilver.length > 0) ? (
                                   <>
                                     <br />
                                     <span className="text-muted">↳ Silver Amt: {formatCurrency(silverSaleA)} − {formatCurrency(silverRetA)} = <strong>{formatCurrency(silverBalA)}</strong></span>
                                   </>
-                                )}
+                                ) : null}
                               </div>
                             )}
                           </div>

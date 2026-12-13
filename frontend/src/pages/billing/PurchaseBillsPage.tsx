@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Decimal from 'decimal.js';
 import { purchaseApi } from '../../services/purchase';
@@ -207,6 +207,20 @@ export const PurchaseBillsPage: React.FC = () => {
     },
   ]);
   const [exchangeItems, setExchangeItems] = useState<ExchangeItemRow[]>([]);
+
+  // Blank starter row helpers: untouched 0g rows are ignored when submitting standalone Bhav Cut / Payment vouchers
+  const isBlankPurchaseRow = (it: PurchaseItemRow) =>
+    !it.item_name?.trim() && !it.product_id && toDecimal(it.gross_weight || 0).lte(0);
+  const isBlankExchangeRow = (ex: ExchangeItemRow) =>
+    toDecimal(ex.gross_weight || 0).lte(0) &&
+    (!ex.item_name?.trim() ||
+      ex.item_name.trim() === 'Old Gold Scrap' ||
+      ex.item_name.trim() === 'Old Silver Scrap' ||
+      ex.item_name.trim() === 'Customer Scrap');
+
+  const activePurchaseItems = useMemo(() => purchaseItems.filter((it) => !isBlankPurchaseRow(it)), [purchaseItems]);
+  const activeExchangeItems = useMemo(() => exchangeItems.filter((ex) => !isBlankExchangeRow(ex)), [exchangeItems]);
+  const isZeroItemBill = activePurchaseItems.length === 0 && activeExchangeItems.length === 0;
   const [payments, setPayments] = useState<PaymentRow[]>([
     {
       id: 'pay-init-pur',
@@ -1195,7 +1209,9 @@ export const PurchaseBillsPage: React.FC = () => {
           ? fineWeightDec.toNumber()
           : '';
 
-        if (isFineToFine) {
+        const keepAutoOnZeroItem = Boolean(isZeroItemBill && p.is_auto);
+
+        if (isFineToFine && !keepAutoOnZeroItem) {
           return {
             ...p,
             metal_weight: sanitized,
@@ -1216,7 +1232,7 @@ export const PurchaseBillsPage: React.FC = () => {
             fine_weight: fineWeight,
             amount: '',
             last_edited: 'weight',
-            is_auto: false,
+            is_auto: keepAutoOnZeroItem,
             rate_error: "Today's benchmark rate not configured on dashboard to calculate payment value",
           };
         }
@@ -1233,7 +1249,7 @@ export const PurchaseBillsPage: React.FC = () => {
           metal_rate: rate.toNumber(),
           amount,
           last_edited: 'weight',
-          is_auto: false,
+          is_auto: keepAutoOnZeroItem,
           rate_error: undefined,
         };
       })
@@ -1271,7 +1287,7 @@ export const PurchaseBillsPage: React.FC = () => {
           metal_weight: newWeight,
           fine_weight: newFine,
           last_edited: 'amount',
-          is_auto: false,
+          is_auto: Boolean(isZeroItemBill && p.is_auto),
         };
       })
     );
@@ -1331,7 +1347,7 @@ export const PurchaseBillsPage: React.FC = () => {
         let newFine = p.fine_weight;
         let newAmt = p.amount;
 
-        if (p.is_auto && !isFineToFine && tunch.gt(0)) {
+        if (p.is_auto && !isZeroItemBill && tunch.gt(0)) {
           const target = getPurchaseAutoMetalTarget(
             isGold ? 'GOLD' : 'SILVER',
             resolvedPurityId,
@@ -1347,9 +1363,9 @@ export const PurchaseBillsPage: React.FC = () => {
           const w = toDecimal(p.metal_weight);
           const fineDec = w.times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
           newFine = fineDec.toNumber();
-          if (!isFineToFine && rate.gt(0)) {
+          if ((!isFineToFine || p.is_auto) && rate.gt(0)) {
             newAmt = fineDec.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
-          } else if (isFineToFine) {
+          } else if (isFineToFine && !p.is_auto) {
             newAmt = '';
           }
         }
@@ -1361,7 +1377,7 @@ export const PurchaseBillsPage: React.FC = () => {
           purity_name: resolvedPurityName,
           metal_weight: newWeight,
           fine_weight: newFine,
-          amount: isFineToFine ? '' : newAmt,
+          amount: isFineToFine && !p.is_auto ? '' : newAmt,
         };
       })
     );
@@ -1412,13 +1428,13 @@ export const PurchaseBillsPage: React.FC = () => {
     }
     const purchaseMetalMap = new Map<string, MetalSummaryAcc>();
 
-    purchaseItems.forEach((item) => {
+    activePurchaseItems.forEach((item) => {
       const gross = toDecimal(item.gross_weight);
-      const less = toDecimal(item.less_weight);
+      const less = invoiceColumns.show_less_weight ? toDecimal(item.less_weight) : new Decimal(0);
       const net = Decimal.max(0, gross.minus(less));
-      const tunch = toDecimal(item.tunch_percent);
-      const wastage = toDecimal(item.wastage_percent);
-      const badla = toDecimal(item.badla_percent || 0);
+      const tunch = invoiceColumns.show_tunch ? toDecimal(item.tunch_percent) : new Decimal(100);
+      const wastage = invoiceColumns.show_wastage ? toDecimal(item.wastage_percent) : new Decimal(0);
+      const badla = invoiceColumns.show_badla ? toDecimal(item.badla_percent || 0) : new Decimal(0);
       const rate = isFineToFine ? new Decimal(0) : toDecimal(item.rate_per_gram);
 
       // Fine weight is strictly pure metal content:
@@ -1442,7 +1458,7 @@ export const PurchaseBillsPage: React.FC = () => {
         : pureFine;
       const metalVal = billableFine.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-      const makingRate = toDecimal(item.making_rate);
+      const makingRate = invoiceColumns.show_making_charge ? toDecimal(item.making_rate) : new Decimal(0);
       const pcs = toDecimal(item.pieces || 1);
       let making = new Decimal(0);
       if (item.making_charge_type === 'PERCENTAGE') {
@@ -1579,13 +1595,13 @@ export const PurchaseBillsPage: React.FC = () => {
     }
     const exMetalMap = new Map<string, ExMetalSummaryAcc>();
 
-    exchangeItems.forEach((ex) => {
+    activeExchangeItems.forEach((ex) => {
       const gross = toDecimal(ex.gross_weight);
-      const less = toDecimal(ex.less_weight);
+      const less = invoiceColumns.show_less_weight ? toDecimal(ex.less_weight) : new Decimal(0);
       const net = Decimal.max(0, gross.minus(less));
-      const tunch = toDecimal(ex.tunch_percent);
-      const badla = toDecimal(ex.badla_percent || 0);
-      const wastage = toDecimal(ex.wastage_percent || 0);
+      const tunch = invoiceColumns.show_tunch ? toDecimal(ex.tunch_percent) : new Decimal(100);
+      const badla = invoiceColumns.show_badla ? toDecimal(ex.badla_percent || 0) : new Decimal(0);
+      const wastage = invoiceColumns.show_wastage ? toDecimal(ex.wastage_percent || 0) : new Decimal(0);
       const rate = isFineToFine ? new Decimal(0) : toDecimal(ex.exchange_rate);
 
       const pureFine = net.times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
@@ -1599,11 +1615,13 @@ export const PurchaseBillsPage: React.FC = () => {
       const metalVal = billableFine.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
       const chargeType = ex.making_charge_type || 'PERCENTAGE';
-      const makingRate = toDecimal(
-        ex.making_rate !== undefined && ex.making_rate !== ''
-          ? ex.making_rate
-          : (ex.deduction_percent !== undefined ? ex.deduction_percent : 0)
-      );
+      const makingRate = invoiceColumns.show_making_charge
+        ? toDecimal(
+            ex.making_rate !== undefined && ex.making_rate !== ''
+              ? ex.making_rate
+              : (ex.deduction_percent !== undefined ? ex.deduction_percent : 0)
+          )
+        : new Decimal(0);
       const pcs = toDecimal(ex.pieces || 1);
 
       let deduction = new Decimal(0);
@@ -1707,17 +1725,18 @@ export const PurchaseBillsPage: React.FC = () => {
     const grandTotal = rawGrandTotal.toDecimalPlaces(0, Decimal.ROUND_HALF_UP);
     const roundOff = grandTotal.minus(rawGrandTotal);
 
-    // Purchase Auto Rate-Cut (Bhaav-Cut): 3rd independent rate on Net Metal Diff (RATE mode only)
-    const goldAutoRateCutRow = !isFineToFine ? payments.find((p) => p.payment_mode === 'GOLD' && p.is_auto) : undefined;
-    const silverAutoRateCutRow = !isFineToFine ? payments.find((p) => p.payment_mode === 'SILVER' && p.is_auto) : undefined;
+    // Purchase Auto Rate-Cut (Bhaav-Cut): works in BOTH RATE and FINE_TO_FINE modes (and standalone 0-item Bhav Cut!)
+    const goldAutoRateCutRow = payments.find((p) => p.payment_mode === 'GOLD' && p.is_auto);
+    const silverAutoRateCutRow = payments.find((p) => p.payment_mode === 'SILVER' && p.is_auto);
 
     const hasGoldRateCut = Boolean(
-      !isFineToFine &&
       goldAutoRateCutRow &&
       toDecimal(goldAutoRateCutRow.metal_rate || 0).gt(0) &&
-      !toDecimal(goldAutoRateCutRow.metal_weight || 0).isZero()
+      !toDecimal(goldAutoRateCutRow.fine_weight || goldAutoRateCutRow.metal_weight || 0).isZero()
     );
-    const goldRateCutWeight = hasGoldRateCut ? toDecimal(goldAutoRateCutRow!.metal_weight || 0) : new Decimal(0);
+    const goldRateCutWeight = hasGoldRateCut
+      ? toDecimal(goldAutoRateCutRow!.fine_weight || goldAutoRateCutRow!.metal_weight || 0)
+      : new Decimal(0);
     const goldRateCutRate = hasGoldRateCut ? toDecimal(goldAutoRateCutRow!.metal_rate || 0) : new Decimal(0);
     const goldRateCutAmount = hasGoldRateCut ? toDecimal(goldAutoRateCutRow!.amount || 0) : new Decimal(0);
     const goldRateCutAdjustment = hasGoldRateCut
@@ -1725,12 +1744,13 @@ export const PurchaseBillsPage: React.FC = () => {
       : new Decimal(0);
 
     const hasSilverRateCut = Boolean(
-      !isFineToFine &&
       silverAutoRateCutRow &&
       toDecimal(silverAutoRateCutRow.metal_rate || 0).gt(0) &&
-      !toDecimal(silverAutoRateCutRow.metal_weight || 0).isZero()
+      !toDecimal(silverAutoRateCutRow.fine_weight || silverAutoRateCutRow.metal_weight || 0).isZero()
     );
-    const silverRateCutWeight = hasSilverRateCut ? toDecimal(silverAutoRateCutRow!.metal_weight || 0) : new Decimal(0);
+    const silverRateCutWeight = hasSilverRateCut
+      ? toDecimal(silverAutoRateCutRow!.fine_weight || silverAutoRateCutRow!.metal_weight || 0)
+      : new Decimal(0);
     const silverRateCutRate = hasSilverRateCut ? toDecimal(silverAutoRateCutRow!.metal_rate || 0) : new Decimal(0);
     const silverRateCutAmount = hasSilverRateCut ? toDecimal(silverAutoRateCutRow!.amount || 0) : new Decimal(0);
     const silverRateCutAdjustment = hasSilverRateCut
@@ -1739,9 +1759,9 @@ export const PurchaseBillsPage: React.FC = () => {
 
     const rateCutAdjustment = goldRateCutAdjustment.plus(silverRateCutAdjustment).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-    // netPayable = grandTotal - totalExchangeValue + rateCutAdjustment (in FINE_TO_FINE: Labour/Making + optional GST only!)
+    // netPayable = grandTotal - totalExchangeValue + rateCutAdjustment (in FINE_TO_FINE: Labour/Making + optional GST + Bhav-Cut!)
     const netPayable = isFineToFine
-      ? grandTotal
+      ? grandTotal.plus(rateCutAdjustment)
       : grandTotal.minus(totalExchangeValue).plus(rateCutAdjustment);
 
     let cashAndOtherPayments = new Decimal(0);
@@ -1755,7 +1775,7 @@ export const PurchaseBillsPage: React.FC = () => {
 
     payments.forEach((p) => {
       // Auto Gold/Silver row is Rate-Cut / Bhaav-Cut Valuation (NOT paid tender!)
-      if (!isFineToFine && (p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && p.is_auto) {
+      if ((p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && p.is_auto) {
         return;
       }
       const isMetalPay = p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER';
@@ -1812,9 +1832,18 @@ export const PurchaseBillsPage: React.FC = () => {
     const silverBalFine = silverAdjustedFineWeight.minus(silverExchangeFineWeight).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     const silverBalAmount = silverPurchaseAmount.minus(silverExchangeAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-    // Remaining Fine Metal Balance after Gold/Silver Metal Payments (for Fine-to-Fine Metal Khata summary)
-    const goldRemainingFine = goldBalFine.minus(goldPaymentFineGrams).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
-    const silverRemainingFine = silverBalFine.minus(silverPaymentFineGrams).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    // Remaining Fine Metal Balance after Gold/Silver Metal Payments & Bhav-Cut (for Fine-to-Fine Metal Khata summary)
+    const activeSupForCalc = suppliers.find((s) => s.id === supplierId);
+    const baseGoldFine = isZeroItemBill ? toDecimal(activeSupForCalc?.gold_balance_grams || 0) : goldBalFine;
+    const baseSilverFine = isZeroItemBill ? toDecimal(activeSupForCalc?.silver_balance_grams || 0) : silverBalFine;
+    const goldRemainingFine = baseGoldFine
+      .minus(goldPaymentFineGrams)
+      .minus(hasGoldRateCut ? goldRateCutWeight : 0)
+      .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    const silverRemainingFine = baseSilverFine
+      .minus(silverPaymentFineGrams)
+      .minus(hasSilverRateCut ? silverRateCutWeight : 0)
+      .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     const isMetalSettled = goldRemainingFine.abs().lte(0.0005) && silverRemainingFine.abs().lte(0.0005);
 
     return {
@@ -1893,7 +1922,7 @@ export const PurchaseBillsPage: React.FC = () => {
       silverRateCutAmount: silverRateCutAmount.toNumber(),
       rateCutAdjustment: rateCutAdjustment.toNumber(),
     };
-  }, [purchaseItems, exchangeItems, discountAmount, gstRate, payments, isFineToFine]);
+  }, [activePurchaseItems, activeExchangeItems, isZeroItemBill, invoiceColumns, supplierId, suppliers, discountAmount, gstRate, payments, isFineToFine]);
 
   // Quick Settle Full Metal Fine Weight in Fine-to-Fine Mode (preserves any Cash/Bank labour rows!)
   const handleQuickSettleMetalFine = (metalType: 'GOLD' | 'SILVER') => {
@@ -2022,7 +2051,12 @@ export const PurchaseBillsPage: React.FC = () => {
     const rate = Number(currentRate || info.applicableRate || 0);
     const tunch = Number(currentTunch || info.tunchPercent || 99.9);
 
-    const totalMetalFineDue = isGold ? calculations.goldBalFine : calculations.silverBalFine;
+    const activeSupForAuto = suppliers.find((s) => s.id === supplierId);
+    const totalMetalFineDue = isZeroItemBill
+      ? Number(isGold ? (activeSupForAuto?.gold_balance_grams || 0) : (activeSupForAuto?.silver_balance_grams || 0))
+      : isGold
+        ? calculations.goldBalFine
+        : calculations.silverBalFine;
     const otherSameMetalFine = activePayments
       .filter((p) => p.payment_mode === metalType && (!targetPaymentId || p.id !== targetPaymentId))
       .reduce((sum, p) => sum.plus(toDecimal(p.fine_weight || p.metal_weight || 0)), new Decimal(0));
@@ -2056,9 +2090,25 @@ export const PurchaseBillsPage: React.FC = () => {
           return willBeAuto && p.payment_mode === metalType && p.is_auto ? { ...p, is_auto: false } : p;
         }
         const autoTarget = getPurchaseAutoMetalTarget(metalType, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
+        const info = findMetalAndPurity(metalType, p.purity_id);
+        const resolvedRate = Number(p.metal_rate || info.applicableRate || 0);
+        if (willBeAuto && isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
+          const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
+          const fineDec = toDecimal(p.metal_weight).times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+          const amt = resolvedRate > 0 ? fineDec.times(resolvedRate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber() : p.amount;
+          return {
+            ...p,
+            is_auto: true,
+            fine_weight: fineDec.toNumber(),
+            metal_rate: resolvedRate > 0 ? resolvedRate : p.metal_rate,
+            amount: amt,
+            last_edited: 'weight',
+          };
+        }
         return {
           ...p,
           is_auto: willBeAuto,
+          metal_rate: willBeAuto && (!p.metal_rate || Number(p.metal_rate) <= 0) && resolvedRate > 0 ? resolvedRate : p.metal_rate,
           metal_weight: willBeAuto ? autoTarget.metalWeight : p.metal_weight,
           fine_weight: willBeAuto ? autoTarget.fineWeight : p.fine_weight,
           amount: willBeAuto ? autoTarget.amount : p.amount,
@@ -2137,6 +2187,29 @@ export const PurchaseBillsPage: React.FC = () => {
     )
     .join('|');
 
+  // On standalone 0-item Bhav Cut, re-pull supplier's Metal Khata balance into Auto rows when supplierId changes
+  const prevAutoSupplierIdRef = useRef<string>(supplierId);
+  useEffect(() => {
+    if (prevAutoSupplierIdRef.current === supplierId) return;
+    prevAutoSupplierIdRef.current = supplierId;
+    if (!isZeroItemBill) return;
+    setPayments((prev) => {
+      let changed = false;
+      const next = prev.map((p) => {
+        if (!p.is_auto || (p.payment_mode !== 'GOLD' && p.payment_mode !== 'SILVER')) return p;
+        const autoTarget = getPurchaseAutoMetalTarget(p.payment_mode, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
+        changed = true;
+        return {
+          ...p,
+          metal_weight: autoTarget.metalWeight,
+          fine_weight: autoTarget.fineWeight,
+          amount: autoTarget.amount,
+        };
+      });
+      return changed ? next : prev;
+    });
+  }, [supplierId, isZeroItemBill, suppliers]);
+
   // Keep Auto mode payment rows synced with latest signed Net Metal & Return Balance
   useEffect(() => {
     setPayments((prev) => {
@@ -2146,6 +2219,24 @@ export const PurchaseBillsPage: React.FC = () => {
         const isGold = p.payment_mode === 'GOLD';
         const isSilver = p.payment_mode === 'SILVER';
         if (!isGold && !isSilver) return p;
+
+        if (isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
+          const info = findMetalAndPurity(isGold ? 'GOLD' : 'SILVER', p.purity_id);
+          const rate = toDecimal(p.metal_rate || info.applicableRate || 0);
+          const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
+          const fineDec = toDecimal(p.metal_weight).times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+          const expectedFine = fineDec.toNumber();
+          const expectedAmt = rate.gt(0) ? fineDec.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber() : '';
+          if (p.fine_weight !== expectedFine || p.amount !== expectedAmt) {
+            hasChanges = true;
+            return {
+              ...p,
+              fine_weight: expectedFine,
+              amount: expectedAmt,
+            };
+          }
+          return p;
+        }
 
         const autoTarget = getPurchaseAutoMetalTarget(
           isGold ? 'GOLD' : 'SILVER',
@@ -2174,6 +2265,7 @@ export const PurchaseBillsPage: React.FC = () => {
       return hasChanges ? updated : prev;
     });
   }, [
+    isZeroItemBill,
     calculations.goldBalFine,
     calculations.goldBalAmount,
     calculations.silverBalFine,
@@ -2281,31 +2373,90 @@ export const PurchaseBillsPage: React.FC = () => {
             };
           })
         );
-      }
-
-      if (bill.payments && bill.payments.length > 0) {
-        setPayments(
-          bill.payments.map((p) => ({
-            id: p.id,
-            payment_mode: p.payment_mode,
-            amount: p.amount,
-            metal_weight: p.metal_weight,
-            metal_rate: p.metal_rate,
-            metal_id: p.metal_id,
-            purity_id: p.purity_id,
-            reference_number: p.reference_number || undefined,
-            notes: p.notes || undefined,
-          }))
-        );
       } else {
-        setPayments([
+        setPurchaseItems([
           {
-            id: `pay-${Date.now()}`,
-            payment_mode: 'BANK',
-            amount: '',
-            reference_number: '',
+            id: `pur-row-empty-${bill.id}`,
+            product_id: '',
+            tag_no: '',
+            item_name: '',
+            metal_id: '',
+            metal_name: '',
+            purity_id: '',
+            purity_name: '',
+            gross_weight: 0,
+            less_weight: 0,
+            tunch_percent: 0,
+            badla_percent: 0,
+            wastage_percent: 0,
+            making_rate: 0,
+            making_charge_type: 'PER_GRAM',
+            rate_per_gram: '',
           },
         ]);
+      }
+
+      {
+        const loadedPays: PaymentRow[] = [];
+        const gCutWt = Number((bill as any).gold_rate_cut_weight || 0);
+        const gCutRate = Number((bill as any).gold_rate_cut_rate || 0);
+        const gCutAmt = Number((bill as any).gold_rate_cut_amount || 0);
+        if (Math.abs(gCutWt) > 0.0005 && gCutRate > 0) {
+          loadedPays.push({
+            id: `pay-pur-gcut-${bill.id}`,
+            payment_mode: 'GOLD',
+            amount: gCutAmt,
+            metal_weight: gCutWt,
+            fine_weight: gCutWt,
+            tunch_percent: 100,
+            metal_rate: gCutRate,
+            is_auto: true,
+            last_edited: 'weight',
+          });
+        }
+        const sCutWt = Number((bill as any).silver_rate_cut_weight || 0);
+        const sCutRate = Number((bill as any).silver_rate_cut_rate || 0);
+        const sCutAmt = Number((bill as any).silver_rate_cut_amount || 0);
+        if (Math.abs(sCutWt) > 0.0005 && sCutRate > 0) {
+          loadedPays.push({
+            id: `pay-pur-scut-${bill.id}`,
+            payment_mode: 'SILVER',
+            amount: sCutAmt,
+            metal_weight: sCutWt,
+            fine_weight: sCutWt,
+            tunch_percent: 100,
+            metal_rate: sCutRate,
+            is_auto: true,
+            last_edited: 'weight',
+          });
+        }
+        if (bill.payments && bill.payments.length > 0) {
+          bill.payments.forEach((p) => {
+            loadedPays.push({
+              id: p.id,
+              payment_mode: p.payment_mode,
+              amount: p.amount,
+              metal_weight: p.metal_weight,
+              metal_rate: p.metal_rate,
+              metal_id: p.metal_id,
+              purity_id: p.purity_id,
+              reference_number: p.reference_number || undefined,
+              notes: p.notes || undefined,
+            });
+          });
+        }
+        if (loadedPays.length > 0) {
+          setPayments(loadedPays);
+        } else {
+          setPayments([
+            {
+              id: `pay-${Date.now()}`,
+              payment_mode: 'BANK',
+              amount: '',
+              reference_number: '',
+            },
+          ]);
+        }
       }
 
       setViewMode('form');
@@ -2324,14 +2475,21 @@ export const PurchaseBillsPage: React.FC = () => {
       return;
     }
 
-    if (purchaseItems.length === 0 && exchangeItems.length === 0) {
-      showToast('error', 'Please add at least one purchase item or exchange item');
+    const hasAnyPaymentOrCut =
+      calculations.hasGoldRateCut ||
+      calculations.hasSilverRateCut ||
+      payments.some(
+        (p) => !toDecimal(p.amount || 0).isZero() || !toDecimal(p.fine_weight || p.metal_weight || 0).isZero()
+      );
+
+    if (activePurchaseItems.length === 0 && activeExchangeItems.length === 0 && !hasAnyPaymentOrCut) {
+      showToast('error', 'Please add a purchase item, or enter a Bhav Cut / Payment amount');
       return;
     }
 
-    // Validate every mandatory field for purchaseItems
-    for (let i = 0; i < purchaseItems.length; i++) {
-      const item = purchaseItems[i];
+    // Validate every mandatory field for active (non-blank) purchaseItems
+    for (let i = 0; i < activePurchaseItems.length; i++) {
+      const item = activePurchaseItems[i];
       const rowNum = i + 1;
       const itemName = item.item_name?.trim() || `Item #${rowNum}`;
 
@@ -2405,8 +2563,8 @@ export const PurchaseBillsPage: React.FC = () => {
       }
     }
 
-    for (let j = 0; j < exchangeItems.length; j++) {
-      const ex = exchangeItems[j];
+    for (let j = 0; j < activeExchangeItems.length; j++) {
+      const ex = activeExchangeItems[j];
       const rowNum = j + 1;
 
       if (!ex.item_name || !ex.item_name.trim()) {
@@ -2417,24 +2575,28 @@ export const PurchaseBillsPage: React.FC = () => {
         showToast('error', `Exchange Row #${rowNum}: Metal is mandatory`);
         return;
       }
-      const tunch = toDecimal(ex.tunch_percent);
-      if (tunch.lte(0) || tunch.gt(100)) {
-        showToast('error', `Exchange Row #${rowNum}: Tunch% is mandatory (must be between 0.01% and 100%)`);
-        return;
+      if (invoiceColumns.show_tunch) {
+        const tunch = toDecimal(ex.tunch_percent);
+        if (tunch.lte(0) || tunch.gt(100)) {
+          showToast('error', `Exchange Row #${rowNum}: Tunch% is mandatory (must be between 0.01% and 100%)`);
+          return;
+        }
       }
       const gross = toDecimal(ex.gross_weight);
       if (gross.lte(0)) {
         showToast('error', `Exchange Row #${rowNum} ("${ex.item_name}"): Gross weight is mandatory and must be greater than zero`);
         return;
       }
-      const less = toDecimal(ex.less_weight);
-      if (less.lt(0)) {
-        showToast('error', `Exchange Row #${rowNum} ("${ex.item_name}"): Less weight cannot be negative`);
-        return;
-      }
-      if (less.gt(gross)) {
-        showToast('error', `Exchange Row #${rowNum} ("${ex.item_name}"): Less weight cannot exceed gross weight`);
-        return;
+      if (invoiceColumns.show_less_weight) {
+        const less = toDecimal(ex.less_weight);
+        if (less.lt(0)) {
+          showToast('error', `Exchange Row #${rowNum} ("${ex.item_name}"): Less weight cannot be negative`);
+          return;
+        }
+        if (less.gt(gross)) {
+          showToast('error', `Exchange Row #${rowNum} ("${ex.item_name}"): Less weight cannot exceed gross weight`);
+          return;
+        }
       }
       if (!isFineToFine) {
         const exUpper = (ex.metal_name || 'GOLD').toUpperCase();
@@ -2455,11 +2617,13 @@ export const PurchaseBillsPage: React.FC = () => {
     try {
       // Include exchange return details in purchase notes if exchange items exist
       let combinedNotes = notes.trim();
-      if (exchangeItems.length > 0) {
-        const exSummary = exchangeItems
+      if (activeExchangeItems.length > 0) {
+        const exSummary = activeExchangeItems
           .map((e) => {
-            const exNet = toDecimal(e.gross_weight).minus(toDecimal(e.less_weight));
-            const exFine = exNet.times(toDecimal(e.tunch_percent)).dividedBy(100);
+            const exLess = invoiceColumns.show_less_weight ? toDecimal(e.less_weight) : new Decimal(0);
+            const exTunch = invoiceColumns.show_tunch ? toDecimal(e.tunch_percent) : new Decimal(100);
+            const exNet = Decimal.max(0, toDecimal(e.gross_weight).minus(exLess));
+            const exFine = exNet.times(exTunch).dividedBy(100);
             if (isFineToFine) {
               return `[Fine Return: ${e.item_name} Net:${formatWeight(exNet, 3)}g Fine:${formatFineWeight(exFine, 4)}g]`;
             }
@@ -2481,22 +2645,22 @@ export const PurchaseBillsPage: React.FC = () => {
         exchange_amount: isFineToFine ? 0 : calculations.totalExchangeValue,
         exchange_gold_fine: isFineToFine ? calculations.goldExchangeFineWeight : 0,
         exchange_silver_fine: isFineToFine ? calculations.silverExchangeFineWeight : 0,
-        gold_rate_cut_weight: !isFineToFine && calculations.hasGoldRateCut ? calculations.goldRateCutWeight : 0,
-        gold_rate_cut_rate: !isFineToFine && calculations.hasGoldRateCut ? calculations.goldRateCutRate : 0,
-        gold_rate_cut_amount: !isFineToFine && calculations.hasGoldRateCut ? calculations.goldRateCutAmount : 0,
-        silver_rate_cut_weight: !isFineToFine && calculations.hasSilverRateCut ? calculations.silverRateCutWeight : 0,
-        silver_rate_cut_rate: !isFineToFine && calculations.hasSilverRateCut ? calculations.silverRateCutRate : 0,
-        silver_rate_cut_amount: !isFineToFine && calculations.hasSilverRateCut ? calculations.silverRateCutAmount : 0,
-        rate_cut_adjustment: !isFineToFine && (calculations.hasGoldRateCut || calculations.hasSilverRateCut) ? calculations.rateCutAdjustment : 0,
+        gold_rate_cut_weight: calculations.hasGoldRateCut ? calculations.goldRateCutWeight : 0,
+        gold_rate_cut_rate: calculations.hasGoldRateCut ? calculations.goldRateCutRate : 0,
+        gold_rate_cut_amount: calculations.hasGoldRateCut ? calculations.goldRateCutAmount : 0,
+        silver_rate_cut_weight: calculations.hasSilverRateCut ? calculations.silverRateCutWeight : 0,
+        silver_rate_cut_rate: calculations.hasSilverRateCut ? calculations.silverRateCutRate : 0,
+        silver_rate_cut_amount: calculations.hasSilverRateCut ? calculations.silverRateCutAmount : 0,
+        rate_cut_adjustment: (calculations.hasGoldRateCut || calculations.hasSilverRateCut) ? calculations.rateCutAdjustment : 0,
         notes: combinedNotes || undefined,
-        items: purchaseItems.map((item) => {
+        items: activePurchaseItems.map((item) => {
           const gross = toDecimal(item.gross_weight);
-          const less = toDecimal(item.less_weight);
+          const less = invoiceColumns.show_less_weight ? toDecimal(item.less_weight) : new Decimal(0);
           const net = Decimal.max(0, gross.minus(less));
-          const tunch = toDecimal(item.tunch_percent);
+          const tunch = invoiceColumns.show_tunch ? toDecimal(item.tunch_percent) : new Decimal(100);
           const fine = net.times(tunch).dividedBy(100);
-          const wastage = toDecimal(item.wastage_percent);
-          const badla = toDecimal(item.badla_percent || 0);
+          const wastage = invoiceColumns.show_wastage ? toDecimal(item.wastage_percent) : new Decimal(0);
+          const badla = invoiceColumns.show_badla ? toDecimal(item.badla_percent || 0) : new Decimal(0);
           const badlaWeight = fine.times(badla).dividedBy(100);
           const wasteWeight = net.times(wastage).dividedBy(100);
           const additionWeight = badlaWeight.plus(wasteWeight);
@@ -2504,7 +2668,7 @@ export const PurchaseBillsPage: React.FC = () => {
           const rate = isFineToFine ? new Decimal(0) : toDecimal(item.rate_per_gram);
           const metalVal = billableFine.times(rate);
 
-          const makingRate = toDecimal(item.making_rate);
+          const makingRate = invoiceColumns.show_making_charge ? toDecimal(item.making_rate) : new Decimal(0);
           const pcs = toDecimal(item.pieces || 1);
           let making = new Decimal(0);
           if (item.making_charge_type === 'PERCENTAGE') {
@@ -2542,7 +2706,7 @@ export const PurchaseBillsPage: React.FC = () => {
         payments: payments
           .filter((p) => {
             // Auto Gold/Silver rows are Rate-Cut Valuations (NOT paid tenders!)
-            if (!isFineToFine && (p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && p.is_auto) return false;
+            if ((p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && p.is_auto) return false;
             return !toDecimal(p.amount || 0).isZero() || !toDecimal(p.fine_weight || p.metal_weight || 0).isZero();
           })
           .map((p) => {
@@ -3323,7 +3487,7 @@ export const PurchaseBillsPage: React.FC = () => {
                       </th>
                     )}
                     {!isFineToFine && (
-                      <th className="col-rate text-right" title="24K / Pure Metal Benchmark Rate (₹/g)">Rate/g (24K ₹) <span className="req-star">*</span></th>
+                      <th className="col-rate text-right" title={invoiceColumns.show_tunch ? '24K / Pure Metal Benchmark Rate (₹/g)' : 'Metal Rate per Gram (₹/g)'}>{invoiceColumns.show_tunch ? 'Rate/g (24K ₹)' : 'Rate/g (₹)'} <span className="req-star">*</span></th>
                     )}
                     <th className="col-amount text-right" title={isFineToFine ? 'Making / Labour Amount (₹)' : 'Calculated Total Amount'}>
                       {isFineToFine ? 'Labour (₹)' : 'Amount (₹)'}
@@ -3351,11 +3515,11 @@ export const PurchaseBillsPage: React.FC = () => {
                     purchaseItems.map((item, idx) => {
                       const hasGross = item.gross_weight !== '' && item.gross_weight !== null && item.gross_weight !== undefined && Number(item.gross_weight) > 0;
                       const gross = toDecimal(item.gross_weight);
-                      const less = toDecimal(item.less_weight);
+                      const less = invoiceColumns.show_less_weight ? toDecimal(item.less_weight) : new Decimal(0);
                       const net = hasGross ? Decimal.max(0, gross.minus(less)) : new Decimal(0);
-                      const tunch = toDecimal(item.tunch_percent);
-                      const badla = toDecimal(item.badla_percent || 0);
-                      const wastage = toDecimal(item.wastage_percent || 0);
+                      const tunch = invoiceColumns.show_tunch ? toDecimal(item.tunch_percent) : new Decimal(100);
+                      const badla = invoiceColumns.show_badla ? toDecimal(item.badla_percent || 0) : new Decimal(0);
+                      const wastage = invoiceColumns.show_wastage ? toDecimal(item.wastage_percent || 0) : new Decimal(0);
                       const rate = isFineToFine ? new Decimal(0) : toDecimal(item.rate_per_gram);
 
                       const pureFine = net.gt(0) && tunch.gt(0)
@@ -3373,8 +3537,8 @@ export const PurchaseBillsPage: React.FC = () => {
                         ? billableFine.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
                         : new Decimal(0);
 
-                      const hasMaking = item.making_rate !== '' && item.making_rate !== null && item.making_rate !== undefined;
-                      const makingRate = toDecimal(item.making_rate);
+                      const hasMaking = invoiceColumns.show_making_charge && item.making_rate !== '' && item.making_rate !== null && item.making_rate !== undefined;
+                      const makingRate = invoiceColumns.show_making_charge ? toDecimal(item.making_rate) : new Decimal(0);
                       const pcs = toDecimal(item.pieces || 1);
                       let making = new Decimal(0);
                       if (hasMaking && makingRate.gt(0)) {
@@ -3504,7 +3668,7 @@ export const PurchaseBillsPage: React.FC = () => {
                           {invoiceColumns.show_net_weight && (
                             <td className="text-right">
                               <div className="grid-readonly-cell net font-mono">
-                                {hasGross && item.less_weight !== '' && item.less_weight !== null && item.less_weight !== undefined ? formatWeight(net, 3) : '-'}
+                                {hasGross && (!invoiceColumns.show_less_weight || (item.less_weight !== '' && item.less_weight !== null && item.less_weight !== undefined)) ? formatWeight(net, 3) : '-'}
                               </div>
                             </td>
                           )}
@@ -3648,8 +3812,8 @@ export const PurchaseBillsPage: React.FC = () => {
                                     rate_per_gram: parseDecimalInput(e.target.value, 2),
                                   })
                                 }
-                                placeholder="24K RATE *"
-                                title="24K / Pure Metal Base Rate (Amount calculates: Fine Weight × 24K Rate)"
+                                placeholder={invoiceColumns.show_tunch ? '24K RATE *' : 'RATE/G *'}
+                                title={invoiceColumns.show_tunch ? '24K / Pure Metal Base Rate (Amount calculates: Fine Weight × 24K Rate)' : 'Metal Rate per Gram (Amount calculates: Net Weight × Rate/g)'}
                                 required
                               />
                             </td>
@@ -3933,11 +4097,11 @@ export const PurchaseBillsPage: React.FC = () => {
                   <tbody>
                     {exchangeItems.map((ex, idx) => {
                       const gross = toDecimal(ex.gross_weight);
-                      const less = toDecimal(ex.less_weight);
+                      const less = invoiceColumns.show_less_weight ? toDecimal(ex.less_weight) : new Decimal(0);
                       const net = Decimal.max(0, gross.minus(less));
-                      const tunch = toDecimal(ex.tunch_percent);
-                      const badla = toDecimal(ex.badla_percent || 0);
-                      const wastage = toDecimal(ex.wastage_percent || 0);
+                      const tunch = invoiceColumns.show_tunch ? toDecimal(ex.tunch_percent) : new Decimal(100);
+                      const badla = invoiceColumns.show_badla ? toDecimal(ex.badla_percent || 0) : new Decimal(0);
+                      const wastage = invoiceColumns.show_wastage ? toDecimal(ex.wastage_percent || 0) : new Decimal(0);
                       const rate = isFineToFine ? new Decimal(0) : toDecimal(ex.exchange_rate);
 
                       const pureFine = net.times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
@@ -3952,11 +4116,13 @@ export const PurchaseBillsPage: React.FC = () => {
                       const metalVal = billableFine.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
                       const chargeType = ex.making_charge_type || 'PERCENTAGE';
-                      const makingRate = toDecimal(
-                        ex.making_rate !== undefined && ex.making_rate !== ''
-                          ? ex.making_rate
-                          : (ex.deduction_percent !== undefined ? ex.deduction_percent : 0)
-                      );
+                      const makingRate = invoiceColumns.show_making_charge
+                        ? toDecimal(
+                            ex.making_rate !== undefined && ex.making_rate !== ''
+                              ? ex.making_rate
+                              : (ex.deduction_percent !== undefined ? ex.deduction_percent : 0)
+                          )
+                        : new Decimal(0);
                       const pcs = toDecimal(ex.pieces || 1);
 
                       let deduction = new Decimal(0);
@@ -4064,7 +4230,7 @@ export const PurchaseBillsPage: React.FC = () => {
                           {invoiceColumns.show_net_weight && (
                             <td className="text-right">
                               <div className="grid-readonly-cell net">
-                                {gross.gt(0) && ex.less_weight !== '' && ex.less_weight !== null && ex.less_weight !== undefined ? formatWeight(net, 3) : '-'}
+                                {gross.gt(0) && (!invoiceColumns.show_less_weight || (ex.less_weight !== '' && ex.less_weight !== null && ex.less_weight !== undefined)) ? formatWeight(net, 3) : '-'}
                               </div>
                             </td>
                           )}
@@ -4207,8 +4373,8 @@ export const PurchaseBillsPage: React.FC = () => {
                                   })
                                 }
                                 onFocus={(e) => e.target.select()}
-                                placeholder="24K RATE *"
-                                title="24K / Pure Metal Base Rate (Amount calculates: Fine Weight × 24K Rate)"
+                                placeholder={invoiceColumns.show_tunch ? '24K RATE *' : 'RATE/G *'}
+                                title={invoiceColumns.show_tunch ? '24K / Pure Metal Base Rate (Amount calculates: Fine Weight × 24K Rate)' : 'Metal Rate per Gram (Amount calculates: Net Weight × Rate/g)'}
                               />
                             </td>
                           )}
@@ -4780,8 +4946,8 @@ export const PurchaseBillsPage: React.FC = () => {
                                 </div>
                               </div>
 
-                              {/* 2. Rate: Rate/g (RATE mode only — hidden in Fine-to-Fine Metal Khata mode) */}
-                              {!isFineToFine && (
+                              {/* 2. Rate: Rate/g (shown in RATE mode OR when Auto Bhav-Cut is active in Fine-to-Fine mode) */}
+                              {(!isFineToFine || p.is_auto) && (
                                 <div className="field-block rate-block">
                                   <label className="field-title">Rate (₹/g)</label>
                                   <div className="input-group-styled">
@@ -4798,7 +4964,7 @@ export const PurchaseBillsPage: React.FC = () => {
                                 </div>
                               )}
 
-                              {/* 3. Weight: Weight (g) with Auto mode toggle underneath (RATE mode only) */}
+                              {/* 3. Weight: Weight (g) with Auto (Bhav Cut) mode toggle underneath */}
                               <div className="field-block weight-block">
                                 <div className="field-header">
                                   <label className="field-title">Weight (g) *</label>
@@ -4820,33 +4986,23 @@ export const PurchaseBillsPage: React.FC = () => {
                                   <span className="unit-label">g</span>
                                 </div>
 
-                                {isFineToFine ? (
-                                  <div className="mt-1">
-                                    <span className="fine-metal-badge-inline">
-                                      <Scale size={11} />
-                                      <span>Metal Khata Debit (0 ₹)</span>
+                                <div className="auto-mode-toggle-subrow mt-1">
+                                  <button
+                                    type="button"
+                                    className={`auto-mode-pill-btn ${isGold ? 'gold-auto' : 'silver-auto'} ${p.is_auto ? 'active' : ''}`}
+                                    onClick={() => handleToggleAutoMode(p.id, isGold ? 'GOLD' : 'SILVER')}
+                                    title="Click to toggle Auto Bhav-Cut mode (converts Metal Balance into ₹ Payable)"
+                                  >
+                                    <span className="auto-dot-icon">{isGold ? '🟢' : '🔴'}</span>
+                                    <span className="auto-label-text">
+                                      {p.is_auto ? 'Auto Selected (Bhav Cut)' : 'Select Auto (Bhav Cut)'}
                                     </span>
-                                  </div>
-                                ) : (
-                                  /* Auto mode indicator & toggle directly below Weight */
-                                  <div className="auto-mode-toggle-subrow mt-1">
-                                    <button
-                                      type="button"
-                                      className={`auto-mode-pill-btn ${isGold ? 'gold-auto' : 'silver-auto'} ${p.is_auto ? 'active' : ''}`}
-                                      onClick={() => handleToggleAutoMode(p.id, isGold ? 'GOLD' : 'SILVER')}
-                                      title="Click to toggle Auto mode linked to Balance Fine & Amount"
-                                    >
-                                      <span className="auto-dot-icon">{isGold ? '🟢' : '🔴'}</span>
-                                      <span className="auto-label-text">
-                                        {p.is_auto ? 'Auto Selected (Rate Cut)' : 'Select Auto mode'}
-                                      </span>
-                                    </button>
-                                  </div>
-                                )}
+                                  </button>
+                                </div>
                               </div>
 
-                              {/* 4. Amount: Amount (₹) (RATE mode only) */}
-                              {!isFineToFine && (
+                              {/* 4. Amount: Amount (₹) (shown in RATE mode OR when Auto Bhav-Cut is active in Fine-to-Fine mode) */}
+                              {(!isFineToFine || p.is_auto) && (
                                 <div className="field-block amount-block">
                                   <label className="field-title">Amount (₹)</label>
                                   <div className="input-group-styled">
@@ -5170,7 +5326,14 @@ export const PurchaseBillsPage: React.FC = () => {
                                 ? 'Auto Selected'
                                 : 'Auto'}
                             </span>
-                            <span className="val-preview font-mono">{formatFineWeight(calculations.goldBalFine, 3)}g</span>
+                            <span className="val-preview font-mono">
+                              {formatFineWeight(
+                                isZeroItemBill
+                                  ? Number(suppliers.find((s) => s.id === supplierId)?.gold_balance_grams || 0)
+                                  : calculations.goldBalFine,
+                                3
+                              )}g
+                            </span>
                           </button>
                         </div>
 
@@ -5218,7 +5381,14 @@ export const PurchaseBillsPage: React.FC = () => {
                                 ? 'Auto Selected'
                                 : 'Auto'}
                             </span>
-                            <span className="val-preview font-mono">{formatFineWeight(calculations.silverBalFine, 3)}g</span>
+                            <span className="val-preview font-mono">
+                              {formatFineWeight(
+                                isZeroItemBill
+                                  ? Number(suppliers.find((s) => s.id === supplierId)?.silver_balance_grams || 0)
+                                  : calculations.silverBalFine,
+                                3
+                              )}g
+                            </span>
                           </button>
                         </div>
 
@@ -6405,7 +6575,8 @@ export const PurchaseBillsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Items Table */}
+              {/* Items Table (hidden on standalone 0-item Bhav Cut / Payment vouchers) */}
+              {(printBill.items || []).length > 0 && (
               <div className="tax-invoice-table-wrap">
                 {(() => {
                   const isPrintFineMode = printBill.purchase_mode === 'FINE_TO_FINE';
@@ -6524,6 +6695,7 @@ export const PurchaseBillsPage: React.FC = () => {
                   );
                 })()}
               </div>
+              )}
 
               {/* Totals & Settlement */}
               <div className="tax-invoice-bottom-grid">
@@ -6566,6 +6738,8 @@ export const PurchaseBillsPage: React.FC = () => {
                     const silverPay = (printBill.payments || [])
                       .filter((p) => p.payment_mode === 'SILVER' && (isFinePur || Number(p.amount || 0) === 0))
                       .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+                    const gCutPur = Number(printBill.gold_rate_cut_rate || 0) > 0 ? Number(printBill.gold_rate_cut_weight || 0) : 0;
+                    const sCutPur = Number(printBill.silver_rate_cut_rate || 0) > 0 ? Number(printBill.silver_rate_cut_weight || 0) : 0;
                     return (
                       <PartyKhataSummaryBox
                         partyType="SUPPLIER"
@@ -6576,10 +6750,10 @@ export const PurchaseBillsPage: React.FC = () => {
                         isCashRefundFlow={!isFinePur && Number(printBill.net_payable ?? printBill.grand_total ?? 0) < 0}
                         previousGoldBalance={printBill.previous_gold_balance}
                         closingGoldBalance={printBill.closing_gold_balance}
-                        goldPaidOrExch={goldEx + goldPay}
+                        goldPaidOrExch={goldEx + goldPay + gCutPur}
                         previousSilverBalance={printBill.previous_silver_balance}
                         closingSilverBalance={printBill.closing_silver_balance}
-                        silverPaidOrExch={silverEx + silverPay}
+                        silverPaidOrExch={silverEx + silverPay + sCutPur}
                       />
                     );
                   })()}
@@ -6601,8 +6775,13 @@ export const PurchaseBillsPage: React.FC = () => {
                     const sPaid = (printBill.payments || [])
                       .filter((p) => p.payment_mode === 'SILVER')
                       .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
-                    const gRem = gIn - gEx - gPaid;
-                    const sRem = sIn - sEx - sPaid;
+                    const gCut = Number(printBill.gold_rate_cut_rate || 0) > 0 ? Number(printBill.gold_rate_cut_weight || 0) : 0;
+                    const sCut = Number(printBill.silver_rate_cut_rate || 0) > 0 ? Number(printBill.silver_rate_cut_weight || 0) : 0;
+                    const isZeroPurPrint = (printBill.items || []).length === 0 && gEx <= 0.0005 && sEx <= 0.0005;
+                    const gBase = isZeroPurPrint ? Number(printBill.previous_gold_balance || 0) : gIn;
+                    const sBase = isZeroPurPrint ? Number(printBill.previous_silver_balance || 0) : sIn;
+                    const gRem = gBase - gEx - gPaid - gCut;
+                    const sRem = sBase - sEx - sPaid - sCut;
                     return (
                       <div className="print-metal-tally-box mb-2" style={{ padding: '6px 8px', border: '1px solid #f59e0b', borderRadius: '6px', background: '#fffbeb' }}>
                         <div className="font-bold text-[10px] uppercase tracking-wider text-amber-900 pb-0.5 border-b border-amber-200 mb-1">

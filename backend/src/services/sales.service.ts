@@ -728,8 +728,23 @@ export class SalesService {
 
     const linkedExchange = exchangeRepository.findByInvoiceId(id);
 
-    if (invoice.items.length === 0 && (!linkedExchange || linkedExchange.items.length === 0)) {
-      throw new BadRequestError('Invoice contains neither sale items nor exchange items to finalize.');
+    const hasRateCut =
+      (Math.abs(Number(invoice.gold_rate_cut_weight || 0)) > 0.0005 && Number(invoice.gold_rate_cut_rate || 0) > 0) ||
+      (Math.abs(Number(invoice.silver_rate_cut_weight || 0)) > 0.0005 && Number(invoice.silver_rate_cut_rate || 0) > 0) ||
+      Math.abs(Number(invoice.rate_cut_adjustment || 0)) > 0.005;
+    const hasPayments = (invoice.payments || []).some(
+      (p) => Math.abs(Number(p.amount || 0)) > 0.005 || Math.abs(Number(p.metal_weight || 0)) > 0.0005
+    );
+
+    if (
+      invoice.items.length === 0 &&
+      (!linkedExchange || linkedExchange.items.length === 0) &&
+      !hasRateCut &&
+      !hasPayments
+    ) {
+      throw new BadRequestError(
+        'Invoice contains no sale items, exchange items, bhav cut, or payments to finalize.'
+      );
     }
 
     // ONE ATOMIC TRANSACTION OWNER
@@ -1127,6 +1142,9 @@ export class SalesService {
       //    - Retail currency bills: ONLY pure Metal-to-Metal tenders (amount === 0 && metal_weight > 0) touch Metal Khata (no double-counting with Money Khata!).
       {
         const db = getDb();
+        const isZeroItemSettlement =
+          (updated.items || []).length === 0 &&
+          (!updated.exchange || (updated.exchange.items || []).length === 0);
         const isWholesaleItemsZeroRate =
           (updated.items || []).length > 0 &&
           (updated.items || []).every((it) => Number(it.rate_per_gram || 0) === 0);
@@ -1182,8 +1200,11 @@ export class SalesService {
               });
             }
           }
+        }
 
-          // 6d. Wholesale Bhav-Cut (Auto Rate-Cut): settle the rate-cut weight out of Metal Khata since it has been converted into ₹ Currency Baaki!
+        // 6d. Bhav-Cut (Auto Rate-Cut on Wholesale Fine-to-Fine OR standalone 0-item Bhav-Cut settlement):
+        //     settle the rate-cut weight out of Customer Metal Khata since it has been converted into ₹ Currency Baaki!
+        if (isFineToFineWholesale || isZeroItemSettlement) {
           const goldCutWt = Number(updated.gold_rate_cut_weight || 0);
           const goldCutRate = Number(updated.gold_rate_cut_rate || 0);
           if (Math.abs(goldCutWt) > 0.0005 && goldCutRate > 0) {
@@ -1472,10 +1493,13 @@ export class SalesService {
       const billCurrencyDelta = netPay < 0 ? netPay + paidAmt : netPay - paidAmt;
       closing_balance = Number((previous_balance + billCurrencyDelta).toFixed(2));
 
+      const isZeroItemDraft =
+        (invoice.items || []).length === 0 &&
+        (!exchange || (exchange.items || []).length === 0);
       const isWholesaleZeroRate =
         (invoice.items || []).length > 0 &&
         (invoice.items || []).every((it) => Number(it.rate_per_gram || 0) === 0);
-      if (isWholesaleZeroRate) {
+      if (isWholesaleZeroRate || isZeroItemDraft) {
         const gSale = (invoice.items || [])
           .filter((it) => !(it.metal_name || '').toUpperCase().includes('SILVER'))
           .reduce((s, it) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
@@ -1489,10 +1513,10 @@ export class SalesService {
           .filter((ex) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
           .reduce((s, ex) => s + Number(ex.fine_weight || 0), 0);
         const gPay = (invoice.payments || [])
-          .filter((p) => p.payment_mode === 'GOLD')
+          .filter((p) => p.payment_mode === 'GOLD' && (isWholesaleZeroRate || Number(p.amount || 0) === 0))
           .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
         const sPay = (invoice.payments || [])
-          .filter((p) => p.payment_mode === 'SILVER')
+          .filter((p) => p.payment_mode === 'SILVER' && (isWholesaleZeroRate || Number(p.amount || 0) === 0))
           .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
         const gCut = Number(invoice.gold_rate_cut_rate || 0) > 0 ? Number(invoice.gold_rate_cut_weight || 0) : 0;
         const sCut = Number(invoice.silver_rate_cut_rate || 0) > 0 ? Number(invoice.silver_rate_cut_weight || 0) : 0;

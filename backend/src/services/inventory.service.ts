@@ -33,7 +33,7 @@ export const createStockSchema = z
     product_id: z.string().trim().optional().default(''),
     item_name: z.string().trim().optional().default(''),
     metal_id: z.string().min(1, 'Metal is required'),
-    purity_id: z.string().min(1, 'Purity is required'),
+    purity_id: z.string().optional().nullable(),
 
     gross_weight: z.number().nonnegative('Gross weight cannot be negative'),
     less_weight: z.number().nonnegative('Less weight cannot be negative').default(0),
@@ -148,13 +148,22 @@ export class InventoryService {
       throw new NotFoundError(`Metal with ID '${validated.metal_id}' does not exist`);
     }
 
-    const purity = metalRepository.getPurityById(validated.purity_id);
-    if (!purity) {
-      throw new NotFoundError(`Metal purity with ID '${validated.purity_id}' does not exist`);
+    let purity = validated.purity_id
+      ? metalRepository.getPurityById(validated.purity_id)
+      : undefined;
+    if (!purity || purity.metal_id !== validated.metal_id) {
+      const metalPurities = metalRepository.getPuritiesByMetal(validated.metal_id);
+      if (metalPurities.length === 0) {
+        throw new NotFoundError(`No purities configured for metal '${metal.code}'`);
+      }
+      // Pick closest purity matching entered tunch_percent (or 24K/999 fine fallback)
+      purity = metalPurities.reduce((best, cur) => {
+        const bestDiff = Math.abs((best.tunch_percent ?? 100) - validated.tunch_percent);
+        const curDiff = Math.abs((cur.tunch_percent ?? 100) - validated.tunch_percent);
+        return curDiff < bestDiff ? cur : best;
+      }, metalPurities[0]);
     }
-    if (purity.metal_id !== validated.metal_id) {
-      throw new BadRequestError(`Purity '${purity.code}' does not belong to metal '${metal.code}'`);
-    }
+    const resolvedPurityId = purity!.id;
 
     // 2. Enforce Tag Uniqueness
     const existingTag = stockRepository.findByTag(validated.tag_no);
@@ -171,6 +180,7 @@ export class InventoryService {
     const createdItem = withTransaction((db) => {
       const item = stockRepository.create({
         ...validated,
+        purity_id: resolvedPurityId,
         product_id: resolvedProductId,
         net_weight: netWeight,
         fine_weight: fineWeight,

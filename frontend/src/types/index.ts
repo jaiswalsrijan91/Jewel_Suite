@@ -332,7 +332,7 @@ export interface CreateStockInput {
   product_id?: string;
   item_name?: string;
   metal_id: string;
-  purity_id: string;
+  purity_id?: string;
   gross_weight: number;
   less_weight?: number;
   tunch_percent: number;

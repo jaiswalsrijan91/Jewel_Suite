@@ -527,7 +527,7 @@ export function buildSalesInvoiceWhatsAppText(
   const amtPaid = Number(invoice.amount_paid || 0);
   const balDue = Number(invoice.balance_amount || 0);
 
-  if (isWholesale) {
+  if (isWholesale && items.length > 0) {
     const totalBillFine = items.reduce((s, it) => {
       const g = Number(it.gross_weight || 0);
       const l = Number(it.less_weight || 0);
@@ -540,6 +540,17 @@ export function buildSalesInvoiceWhatsAppText(
       return s + Number(it.billable_weight ?? (add !== 0 ? Math.max(0, pf + add) : pf));
     }, 0);
     lines.push(`Total Billable Fine: *${formatFineWeight(totalBillFine, 3)}g*`);
+  }
+
+  if (Number(invoice.gold_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.gold_rate_cut_weight || 0)) > 0.0005) {
+    lines.push(
+      `Gold Bhav Cut: *${formatFineWeight(invoice.gold_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(invoice.gold_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.gold_rate_cut_amount || 0)}*`
+    );
+  }
+  if (Number(invoice.silver_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.silver_rate_cut_weight || 0)) > 0.0005) {
+    lines.push(
+      `Silver Bhav Cut: *${formatFineWeight(invoice.silver_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(invoice.silver_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.silver_rate_cut_amount || 0)}*`
+    );
   }
 
   if (isGst && Number(invoice.gst_amount || 0) > 0) {

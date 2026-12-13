@@ -33,18 +33,54 @@ export const MetalStockInwardPage: React.FC = () => {
   const [stockValuation, setStockValuation] = useState<StockValuationResponse | null>(null);
   const [recentMetalStock, setRecentMetalStock] = useState<StockItem[]>([]);
 
-  // Inward Form State
+  // Inward Form State (Metal + Tunch % driven — no Purity/Grade dropdown required)
   const [form, setForm] = useState({
     metal_id: '',
-    purity_id: '',
     gross_weight: '',
     less_weight: '0',
-    tunch_percent: '',
+    tunch_percent: '100',
     rate_per_gram: '',
     tag_no: '',
     huid: '',
     notes: '',
   });
+
+  // Helper: find live 24K/999 fine benchmark rate for a metal (falls back to any rate for that metal)
+  const findBenchmarkRateForMetal = useCallback(
+    (metalId: string, pList: MetalPurity[], rList: CurrentRate[]): string => {
+      if (!metalId || rList.length === 0) return '';
+      const metalPurities = pList.filter((p) => p.metal_id === metalId);
+      const finePurity =
+        metalPurities.find(
+          (p) =>
+            (p.code || '').toUpperCase() === '24K' ||
+            (p.code || '').toUpperCase() === '999' ||
+            Number(p.tunch_percent || 0) >= 99
+        ) || metalPurities[0];
+      const fineRate = finePurity
+        ? rList.find((r) => r.metal_id === metalId && r.purity_id === finePurity.id && Number(r.rate || 0) > 0)
+        : undefined;
+      const anyMetalRate = rList.find((r) => r.metal_id === metalId && Number(r.rate || 0) > 0);
+      const matched = fineRate || anyMetalRate;
+      return matched ? String(matched.rate) : '';
+    },
+    []
+  );
+
+  // Helper: resolve closest backend purity_id from entered Tunch % for the selected metal
+  const resolvePurityIdFromTunch = useCallback(
+    (metalId: string, tunchVal: number): string => {
+      const metalPurities = purities.filter((p) => p.metal_id === metalId);
+      if (metalPurities.length === 0) return '';
+      const best = metalPurities.reduce((prev, cur) => {
+        const prevDiff = Math.abs(Number(prev.tunch_percent ?? 100) - tunchVal);
+        const curDiff = Math.abs(Number(cur.tunch_percent ?? 100) - tunchVal);
+        return curDiff < prevDiff ? cur : prev;
+      }, metalPurities[0]);
+      return best.id;
+    },
+    [purities]
+  );
 
   const showNotification = (type: 'success' | 'error', message: string) => {
     setFeedback({ type, message });
@@ -83,34 +119,21 @@ export const MetalStockInwardPage: React.FC = () => {
       if (valRes) setStockValuation(valRes);
       if (stockList && stockList.items) setRecentMetalStock(stockList.items);
 
-      // Default selection: Gold 22K 916
+      // Default selection: Gold with live 24K/999 fine bullion rate & 100% Tunch
       const goldMetal = effectiveMetals.find(
         (m) => (m.code || '').toUpperCase() === 'GOLD' || (m.name || '').toUpperCase().includes('GOLD')
       ) || effectiveMetals[0];
 
-      const goldPurity = goldMetal
-        ? validPurities.find(
-            (p) =>
-              p.metal_id === goldMetal.id &&
-              (p.code === '22K' ||
-                (p.name || '').includes('916') ||
-                ((p as any).purity_name || '').includes('916'))
-          ) || validPurities.find((p) => p.metal_id === goldMetal.id)
-        : null;
-
-      let initialRate = '';
-      if (goldMetal && goldPurity && validRates.length > 0) {
-        const matched = validRates.find((r) => r.metal_id === goldMetal.id && r.purity_id === goldPurity.id);
-        if (matched) initialRate = matched.rate.toString();
-      }
+      const initialRate = goldMetal
+        ? findBenchmarkRateForMetal(goldMetal.id, validPurities, validRates)
+        : '';
 
       const randomSuffix = Math.floor(1000 + Math.random() * 9000);
 
       setForm((prev) => ({
         ...prev,
         metal_id: prev.metal_id || (goldMetal ? goldMetal.id : ''),
-        purity_id: prev.purity_id || (goldPurity ? goldPurity.id : ''),
-        tunch_percent: prev.tunch_percent || (goldPurity?.tunch_percent ? goldPurity.tunch_percent.toString() : '91.67'),
+        tunch_percent: prev.tunch_percent || '100',
         rate_per_gram: prev.rate_per_gram || initialRate,
         tag_no: prev.tag_no || `TAG-G${randomSuffix}`,
       }));
@@ -189,30 +212,7 @@ export const MetalStockInwardPage: React.FC = () => {
   const handleMetalSelect = (metalId: string) => {
     const metalObj = metals.find((m) => m.id === metalId);
     const isGold = (metalObj?.code || '').toUpperCase() === 'GOLD' || (metalObj?.name || '').toUpperCase().includes('GOLD');
-    const pList = purities.filter((p) => p.metal_id === metalId);
-    const defaultP = isGold
-      ? pList.find(
-          (p) =>
-            p.code === '22K' ||
-            (p.name || '').includes('916') ||
-            ((p as any).purity_name || '').includes('916')
-        ) || pList[0]
-      : pList.find(
-          (p) =>
-            p.code === '925' ||
-            (p.name || '').includes('925') ||
-            ((p as any).purity_name || '').includes('925')
-        ) || pList[0];
-
-    let tunch = '';
-    let rate = '';
-    if (defaultP) {
-      if (defaultP.tunch_percent !== null && defaultP.tunch_percent !== undefined) {
-        tunch = defaultP.tunch_percent.toString();
-      }
-      const cr = currentRates.find((r) => r.metal_id === metalId && r.purity_id === defaultP.id);
-      if (cr) rate = cr.rate.toString();
-    }
+    const rate = findBenchmarkRateForMetal(metalId, purities, currentRates);
 
     const randomSuffix = Math.floor(1000 + Math.random() * 9000);
     const tagPrefix = isGold ? 'TAG-G' : 'TAG-S';
@@ -220,32 +220,9 @@ export const MetalStockInwardPage: React.FC = () => {
     setForm((prev) => ({
       ...prev,
       metal_id: metalId,
-      purity_id: defaultP ? defaultP.id : '',
-      tunch_percent: tunch,
+      tunch_percent: prev.tunch_percent || '100',
       rate_per_gram: rate,
       tag_no: `${tagPrefix}${randomSuffix}`,
-    }));
-  };
-
-  // Handle Purity Change
-  const handlePuritySelect = (purityId: string) => {
-    const p = purities.find((pur) => pur.id === purityId);
-    let tunch = form.tunch_percent;
-    let rate = form.rate_per_gram;
-
-    if (p) {
-      if (p.tunch_percent !== null && p.tunch_percent !== undefined) {
-        tunch = p.tunch_percent.toString();
-      }
-      const cr = currentRates.find((r) => r.metal_id === p.metal_id && r.purity_id === p.id);
-      if (cr) rate = cr.rate.toString();
-    }
-
-    setForm((prev) => ({
-      ...prev,
-      purity_id: purityId,
-      tunch_percent: tunch,
-      rate_per_gram: rate,
     }));
   };
 
@@ -276,13 +253,14 @@ export const MetalStockInwardPage: React.FC = () => {
       const metalObj = metals.find((m) => m.id === form.metal_id);
       const isGold = metalObj?.code === 'GOLD' || metalObj?.name?.toLowerCase().includes('gold');
       const defaultStockName = isGold ? 'Gold Stock' : 'Silver Stock';
+      const autoPurityId = resolvePurityIdFromTunch(form.metal_id, tunchD.toNumber());
 
       await inventoryApi.create({
         tag_no: form.tag_no.trim().toUpperCase(),
         product_id: undefined,
         item_name: defaultStockName,
         metal_id: form.metal_id,
-        purity_id: form.purity_id,
+        purity_id: autoPurityId || undefined,
         gross_weight: grossD.toNumber(),
         less_weight: lessD.toNumber(),
         tunch_percent: tunchD.toNumber(),
@@ -456,7 +434,7 @@ export const MetalStockInwardPage: React.FC = () => {
         </div>
 
         <form onSubmit={handleSaveMetalStock} className="metal-inward-form">
-          <div className="form-grid-3">
+          <div className="form-grid-2">
             <div className="form-group">
               <label>Metal *</label>
               <select
@@ -470,24 +448,6 @@ export const MetalStockInwardPage: React.FC = () => {
                     {m.name} ({m.code})
                   </option>
                 ))}
-              </select>
-            </div>
-
-            <div className="form-group">
-              <label>Purity / Grade *</label>
-              <select
-                className="form-control"
-                value={form.purity_id}
-                onChange={(e) => handlePuritySelect(e.target.value)}
-                required
-              >
-                {purities
-                  .filter((p) => p.metal_id === form.metal_id)
-                  .map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {(p as any).purity_name || p.name || p.code} {p.tunch_percent ? `(${p.tunch_percent}% Tunch)` : ''}
-                    </option>
-                  ))}
               </select>
             </div>
 
@@ -698,7 +658,7 @@ export const MetalStockInwardPage: React.FC = () => {
               <thead>
                 <tr>
                   <th>Tag No</th>
-                  <th>Metal & Purity</th>
+                  <th>Metal</th>
                   <th className="text-right">Gross Wt</th>
                   <th className="text-right">Net Wt</th>
                   <th className="text-right">Tunch %</th>
@@ -721,7 +681,6 @@ export const MetalStockInwardPage: React.FC = () => {
                       <td className="font-mono font-bold text-gold">{item.tag_no}</td>
                       <td>
                         <span className="font-medium">{item.metal_name || item.metal_code}</span>
-                        <span className="text-muted text-xs ml-1">({item.purity_code || item.purity_name})</span>
                       </td>
                       <td className="text-right font-mono">{formatWeight(item.gross_weight)}g</td>
                       <td className="text-right font-mono">{formatWeight(item.net_weight)}g</td>
