@@ -171,6 +171,7 @@ interface PaymentRow {
   rate_error?: string;
   last_edited?: 'weight' | 'fine' | 'amount';
   is_auto?: boolean;
+  auto_manual_override?: boolean;
 }
 
 export const CreateInvoicePage: React.FC = () => {
@@ -1860,7 +1861,7 @@ export const CreateInvoicePage: React.FC = () => {
           ? fineWeightDec.toNumber()
           : '';
 
-        const keepAutoOnZeroItem = Boolean(isZeroItemBill && p.is_auto);
+        const keepAuto = Boolean(p.is_auto);
 
         if (rate.lte(0)) {
           return {
@@ -1869,7 +1870,8 @@ export const CreateInvoicePage: React.FC = () => {
             fine_weight: fineWeight,
             amount: '',
             last_edited: 'weight',
-            is_auto: keepAutoOnZeroItem,
+            is_auto: keepAuto,
+            auto_manual_override: keepAuto,
             rate_error: "Today's benchmark rate not configured on dashboard to calculate payment value",
           };
         }
@@ -1886,7 +1888,8 @@ export const CreateInvoicePage: React.FC = () => {
           metal_rate: rate.toNumber(),
           amount,
           last_edited: 'weight',
-          is_auto: keepAutoOnZeroItem,
+          is_auto: keepAuto,
+          auto_manual_override: keepAuto,
           rate_error: undefined,
         };
       })
@@ -1925,13 +1928,15 @@ export const CreateInvoicePage: React.FC = () => {
             : fineDec.toNumber();
         }
 
+        const keepAutoAmt = Boolean(p.is_auto);
         return {
           ...p,
           amount: sanitized,
           metal_weight: newWeight,
           fine_weight: newFine,
           last_edited: 'amount',
-          is_auto: Boolean(isZeroItemBill && p.is_auto),
+          is_auto: keepAutoAmt,
+          auto_manual_override: keepAutoAmt,
         };
       })
     );
@@ -1965,12 +1970,9 @@ export const CreateInvoicePage: React.FC = () => {
               ? fineDec.times(100).dividedBy(tunch).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber()
               : fineDec.toNumber();
           }
-          // 3. If neither amount nor weight was typed yet, calculate from signed bill balance due / fine due
+          // 3. If neither amount nor weight was typed yet, calculate strictly from combined metal fine balance (NEVER from netPayable!)
           else {
-            const dueAmt = isGold
-              ? (calculations.goldBalAmount !== 0 ? calculations.goldBalAmount : calculations.netPayable)
-              : (calculations.silverBalAmount !== 0 ? calculations.silverBalAmount : calculations.netPayable);
-            const balFine = isGold ? calculations.goldBalFine : calculations.silverBalFine;
+            const balFine = isGold ? calculations.goldCombinedFine : calculations.silverCombinedFine;
 
             if (Math.abs(balFine) > 0.0005) {
               const w = tunch.gt(0)
@@ -1978,12 +1980,7 @@ export const CreateInvoicePage: React.FC = () => {
                 : new Decimal(balFine);
               newWeight = w.toNumber();
               newFine = balFine;
-              newAmount = w.times(r).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
-            } else if (Math.abs(dueAmt) > 0.01) {
-              const w = new Decimal(dueAmt).dividedBy(r).toDecimalPlaces(3, Decimal.ROUND_HALF_UP);
-              newWeight = w.toNumber();
-              newFine = w.times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
-              newAmount = dueAmt;
+              newAmount = new Decimal(balFine).times(r).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
             }
           }
         }
@@ -2035,7 +2032,7 @@ export const CreateInvoicePage: React.FC = () => {
         let newFine = p.fine_weight;
         let newAmt = p.amount;
 
-        if (p.is_auto && !isZeroItemBill && tunch.gt(0)) {
+        if (p.is_auto && !p.auto_manual_override && tunch.gt(0)) {
           const autoTarget = getAutoMetalTarget(
             isGold ? 'GOLD' : 'SILVER',
             resolvedPurityId,
@@ -2508,13 +2505,19 @@ export const CreateInvoicePage: React.FC = () => {
         ? signedRemaining.lte(0.005)
         : true;
 
-    // Universal signed formula: Balance = Sale − Exchange − Manual Metal Payment − Bhav-Cut (Converted to ₹ Baaki)
-    // On standalone 0-item settlements, start from customer's existing Metal Khata balance so partial/full Bhav-Cut previews cleanly!
+    // Universal signed formula: ALWAYS combine Old Metal Khata + Sale Fine − Exchange Fine − Manual Metal Payment − Bhav-Cut!
     const priorCustomerGoldFine = toDecimal(activeCustomer?.gold_balance_grams || 0);
     const priorCustomerSilverFine = toDecimal(activeCustomer?.silver_balance_grams || 0);
-    const rawGoldNetFine = isZeroItemBill
-      ? priorCustomerGoldFine
-      : goldAdjustedFineWeight.minus(goldExchangeFineWeight);
+    const goldCombinedFine = priorCustomerGoldFine
+      .plus(goldAdjustedFineWeight)
+      .minus(goldExchangeFineWeight)
+      .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    const silverCombinedFine = priorCustomerSilverFine
+      .plus(silverAdjustedFineWeight)
+      .minus(silverExchangeFineWeight)
+      .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+
+    const rawGoldNetFine = goldCombinedFine;
     const goldAfterManualPay = rawGoldNetFine.lt(0) && goldPaymentFineGrams.gt(0)
       ? rawGoldNetFine.plus(goldPaymentFineGrams)
       : rawGoldNetFine.minus(goldPaymentFineGrams);
@@ -2526,9 +2529,7 @@ export const CreateInvoicePage: React.FC = () => {
       .toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
       .toNumber();
 
-    const rawSilverNetFine = isZeroItemBill
-      ? priorCustomerSilverFine
-      : silverAdjustedFineWeight.minus(silverExchangeFineWeight);
+    const rawSilverNetFine = silverCombinedFine;
     const silverAfterManualPay = rawSilverNetFine.lt(0) && silverPaymentFineGrams.gt(0)
       ? rawSilverNetFine.plus(silverPaymentFineGrams)
       : rawSilverNetFine.minus(silverPaymentFineGrams);
@@ -2545,12 +2546,13 @@ export const CreateInvoicePage: React.FC = () => {
         silverAdjustedFineWeight.gt(0) ||
         goldExchangeFineWeight.gt(0) ||
         silverExchangeFineWeight.gt(0) ||
-        (isZeroItemBill &&
-          (hasGoldRateCut ||
-            hasSilverRateCut ||
-            goldPaymentFineGrams.abs().gt(0) ||
-            silverPaymentFineGrams.abs().gt(0) ||
-            totalReceived.abs().gt(0)))) &&
+        priorCustomerGoldFine.abs().gt(0.0005) ||
+        priorCustomerSilverFine.abs().gt(0.0005) ||
+        hasGoldRateCut ||
+        hasSilverRateCut ||
+        goldPaymentFineGrams.abs().gt(0) ||
+        silverPaymentFineGrams.abs().gt(0) ||
+        totalReceived.abs().gt(0)) &&
       Math.abs(goldWholesaleBal) <= 0.0005 &&
       Math.abs(silverWholesaleBal) <= 0.0005 &&
       isSettled;
@@ -2596,6 +2598,10 @@ export const CreateInvoicePage: React.FC = () => {
       metalBreakdowns,
       exchangeMetalBreakdowns,
       hasMultipleMetals: metalBreakdowns.length > 1,
+      priorCustomerGoldFine: priorCustomerGoldFine.toNumber(),
+      priorCustomerSilverFine: priorCustomerSilverFine.toNumber(),
+      goldCombinedFine: goldCombinedFine.toNumber(),
+      silverCombinedFine: silverCombinedFine.toNumber(),
       goldSaleAmount: goldSaleAmount.toNumber(),
       goldExchangeAmount: goldExchangeAmount.toNumber(),
       goldBalFine: goldBalFine.toNumber(),
@@ -2754,14 +2760,12 @@ export const CreateInvoicePage: React.FC = () => {
     const rate = Number(currentRate || info.applicableRate || 0);
     const tunch = Number(currentTunch || info.tunchPercent || (isGold ? 91.6 : 99.9));
 
-    // 1. Always lock Auto Mode to exact signed Net Metal Fine Balance (Sale Fine − Exchange Fine − other manual same-metal rows)
-    // On a 0-item bill (standalone Bhav Cut), pull the customer's existing Metal Khata balance (e.g. +5.000g Opening Gold Baaki)!
-    const activeCustForAuto = customers.find((c) => c.id === customerId);
-    const totalMetalFineDue = isZeroItemBill
-      ? Number(isGold ? (activeCustForAuto?.gold_balance_grams || 0) : (activeCustForAuto?.silver_balance_grams || 0))
-      : isGold
-        ? calculations.goldBalFine
-        : calculations.silverBalFine;
+    // 1. Always lock Auto Mode to combined Net Metal Fine Balance:
+    //    Old / Opening Metal Khata + Sale Fine − Exchange Fine − other manual same-metal rows!
+    //    (e.g. Old 10g + Sale 10g − Exchange 5g = 15.000g Auto Bhav Cut!)
+    const totalMetalFineDue = isGold
+      ? calculations.goldCombinedFine
+      : calculations.silverCombinedFine;
 
     const otherPaymentFineGrams = activePayments
       .filter((p) => p.payment_mode === metalType && (!targetPaymentId || p.id !== targetPaymentId))
@@ -2774,7 +2778,7 @@ export const CreateInvoicePage: React.FC = () => {
         ? new Decimal(balFine).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber()
         : new Decimal(balFine).times(100).dividedBy(tunch).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
       const calcAmt = rate > 0
-        ? new Decimal(calcWeight).times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber()
+        ? new Decimal(balFine).times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber()
         : '';
 
       return {
@@ -2784,29 +2788,7 @@ export const CreateInvoicePage: React.FC = () => {
       };
     }
 
-    // 2. Fallback only when metal fine balance is 0 on an item bill (e.g. pure making/currency bill in Retail)
-    if (!isZeroItemBill) {
-      const otherPaymentsTotal = activePayments
-        .filter((p) => !targetPaymentId || p.id !== targetPaymentId)
-        .filter((p) => !(!isWholesale && (p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && p.is_auto))
-        .reduce((sum, p) => sum.plus(toDecimal(p.amount || 0)), new Decimal(0));
-
-      const remDueAmt = new Decimal(calculations.netPayable).minus(otherPaymentsTotal).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
-
-      if (Math.abs(remDueAmt) > 0.01 && rate > 0 && !isWholesale) {
-        const calcWeight = new Decimal(remDueAmt).dividedBy(rate).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
-        const calcFine = tunch > 0
-          ? new Decimal(calcWeight).times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber()
-          : calcWeight;
-
-        return {
-          metalWeight: calcWeight !== 0 ? calcWeight : '',
-          fineWeight: calcFine !== 0 ? calcFine : '',
-          amount: remDueAmt,
-        };
-      }
-    }
-
+    // Never divide calculations.netPayable by metal rate in Auto Bhav-Cut (netPayable includes rateCutAdjustment & GST, which would create a feedback loop!)
     return {
       metalWeight: '',
       fineWeight: '',
@@ -2824,26 +2806,11 @@ export const CreateInvoicePage: React.FC = () => {
           return willBeAuto && p.payment_mode === metalType && p.is_auto ? { ...p, is_auto: false } : p;
         }
         const autoTarget = getAutoMetalTarget(metalType, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
-        if (willBeAuto && isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
-          const info = findMetalAndPurity(metalType, p.purity_id);
-          const rate = toDecimal(p.metal_rate || info.applicableRate || 0);
-          const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
-          const w = toDecimal(p.metal_weight);
-          const fineDec = w.times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
-          const amt = rate.gt(0) ? fineDec.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber() : p.amount;
-          return {
-            ...p,
-            is_auto: true,
-            fine_weight: fineDec.toNumber(),
-            metal_rate: rate.gt(0) ? rate.toNumber() : p.metal_rate,
-            amount: amt,
-            last_edited: 'weight',
-          };
-        }
 
         return {
           ...p,
           is_auto: willBeAuto,
+          auto_manual_override: false,
           metal_weight: willBeAuto ? autoTarget.metalWeight : p.metal_weight,
           fine_weight: willBeAuto ? autoTarget.fineWeight : p.fine_weight,
           amount: willBeAuto ? autoTarget.amount : p.amount,
@@ -2860,7 +2827,7 @@ export const CreateInvoicePage: React.FC = () => {
     if (anyAutoActive) {
       // Turn off Auto mode on all rows of this metal so Summary & Payment Card stay 100% in sync
       setPayments((prev) =>
-        prev.map((p) => (p.payment_mode === metalType ? { ...p, is_auto: false } : p))
+        prev.map((p) => (p.payment_mode === metalType ? { ...p, is_auto: false, auto_manual_override: false } : p))
       );
       showToast('info', `${isGold ? 'Gold' : 'Silver'} Auto mode disabled`);
       return;
@@ -2876,6 +2843,7 @@ export const CreateInvoicePage: React.FC = () => {
           return {
             ...p,
             is_auto: true,
+            auto_manual_override: false,
             metal_weight: autoTarget.metalWeight,
             fine_weight: autoTarget.fineWeight,
             amount: autoTarget.amount,
@@ -2924,31 +2892,15 @@ export const CreateInvoicePage: React.FC = () => {
     )
     .join('|');
 
-  // On standalone 0-item Bhav Cut, re-pull customer's Metal Khata balance into Auto rows when customerId changes
-  const prevAutoCustomerIdRef = useRef<string>(customerId);
+  // Re-sync Auto rows whenever customerId or combined metal balance (Old + Sale − Exchange) changes!
+  const prevCombinedAutoSignatureRef = useRef<string>(
+    `${customerId}|${calculations.goldCombinedFine}|${calculations.silverCombinedFine}`
+  );
   useEffect(() => {
-    if (prevAutoCustomerIdRef.current === customerId) return;
-    prevAutoCustomerIdRef.current = customerId;
-    if (!isZeroItemBill) return;
-    setPayments((prev) => {
-      let changed = false;
-      const next = prev.map((p) => {
-        if (!p.is_auto || (p.payment_mode !== 'GOLD' && p.payment_mode !== 'SILVER')) return p;
-        const autoTarget = getAutoMetalTarget(p.payment_mode, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
-        changed = true;
-        return {
-          ...p,
-          metal_weight: autoTarget.metalWeight,
-          fine_weight: autoTarget.fineWeight,
-          amount: autoTarget.amount,
-        };
-      });
-      return changed ? next : prev;
-    });
-  }, [customerId, isZeroItemBill, customers]);
+    const nextSig = `${customerId}|${calculations.goldCombinedFine}|${calculations.silverCombinedFine}`;
+    const balanceSourceChanged = prevCombinedAutoSignatureRef.current !== nextSig;
+    prevCombinedAutoSignatureRef.current = nextSig;
 
-  // Keep Auto mode payment rows synced with latest Net Metal & Return Balance (always reading fresh `prev`)
-  useEffect(() => {
     setPayments((prev) => {
       let hasChanges = false;
       const updated = prev.map((p) => {
@@ -2957,8 +2909,8 @@ export const CreateInvoicePage: React.FC = () => {
         const isSilver = p.payment_mode === 'SILVER';
         if (!isGold && !isSilver) return p;
 
-        // On 0-item bills, preserve custom/partial weight typed by the user in Auto Bhav-Cut mode
-        if (isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
+        // Preserve user's custom partial Bhav-Cut weight until customer/items/exchange balance changes
+        if (p.auto_manual_override && !balanceSourceChanged && p.metal_weight !== undefined && p.metal_weight !== '') {
           const info = findMetalAndPurity(isGold ? 'GOLD' : 'SILVER', p.purity_id);
           const rate = toDecimal(p.metal_rate || info.applicableRate || 0);
           const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
@@ -2988,11 +2940,13 @@ export const CreateInvoicePage: React.FC = () => {
         if (
           p.metal_weight !== autoTarget.metalWeight ||
           p.fine_weight !== autoTarget.fineWeight ||
-          p.amount !== autoTarget.amount
+          p.amount !== autoTarget.amount ||
+          p.auto_manual_override
         ) {
           hasChanges = true;
           return {
             ...p,
+            auto_manual_override: false,
             metal_weight: autoTarget.metalWeight,
             fine_weight: autoTarget.fineWeight,
             amount: autoTarget.amount,
@@ -3003,12 +2957,13 @@ export const CreateInvoicePage: React.FC = () => {
       return hasChanges ? updated : prev;
     });
   }, [
+    customerId,
+    customers,
     isZeroItemBill,
+    calculations.goldCombinedFine,
+    calculations.silverCombinedFine,
     calculations.goldBalFine,
-    calculations.goldBalAmount,
     calculations.silverBalFine,
-    calculations.silverBalAmount,
-    calculations.netPayable,
     isWholesale,
     paymentsAutoSyncKey,
   ]);
@@ -3743,10 +3698,20 @@ export const CreateInvoicePage: React.FC = () => {
                         <span>Khata: ₹0.00 Settled</span>
                       </span>
                     )}
-                    {selectedCustomer.gold_balance_grams !== undefined && selectedCustomer.gold_balance_grams !== 0 && (
-                      <span className="khata-gold-pill">
+                    {selectedCustomer.gold_balance_grams !== undefined && Math.abs(Number(selectedCustomer.gold_balance_grams)) > 0.0005 && (
+                      <span className="khata-gold-pill" title="Customer Gold Fine Khata Balance">
                         <Coins size={11} className="inline-icon" />
-                        <span>{selectedCustomer.gold_balance_grams > 0 ? `+${selectedCustomer.gold_balance_grams.toFixed(3)}g Baaki` : `${selectedCustomer.gold_balance_grams.toFixed(3)}g Jama`}</span>
+                        <span>
+                          Au: {Number(selectedCustomer.gold_balance_grams) > 0 ? `+${Number(selectedCustomer.gold_balance_grams).toFixed(3)}g Baaki` : `${Number(selectedCustomer.gold_balance_grams).toFixed(3)}g Jama`}
+                        </span>
+                      </span>
+                    )}
+                    {selectedCustomer.silver_balance_grams !== undefined && Math.abs(Number(selectedCustomer.silver_balance_grams)) > 0.0005 && (
+                      <span className="khata-silver-pill" title="Customer Silver Fine Khata Balance">
+                        <Scale size={11} className="inline-icon" />
+                        <span>
+                          Ag: {Number(selectedCustomer.silver_balance_grams) > 0 ? `+${Number(selectedCustomer.silver_balance_grams).toFixed(3)}g Baaki` : `${Number(selectedCustomer.silver_balance_grams).toFixed(3)}g Jama`}
+                        </span>
                       </span>
                     )}
                   </div>
@@ -5862,10 +5827,7 @@ export const CreateInvoicePage: React.FC = () => {
                           : 'Auto'}
                       </span>
                       <span className="val-preview font-mono">
-                        {formatFineWeight(
-                          isZeroItemBill ? Number(selectedCustomer?.gold_balance_grams || 0) : calculations.goldBalFine,
-                          3
-                        )}g
+                        {formatFineWeight(calculations.goldCombinedFine, 3)}g
                       </span>
                     </button>
                   </div>
@@ -5874,11 +5836,20 @@ export const CreateInvoicePage: React.FC = () => {
                     <div className="equation-line">
                       <span className="eq-label text-muted">Fine Wt:</span>
                       <span className="eq-formula">
-                        <span className="val-sold" title="Fine Gold Sold">{formatFineWeight(calculations.goldAdjustedFineWeight, 4)}g</span>
+                        {Math.abs(calculations.priorCustomerGoldFine) > 0.0005 && (
+                          <>
+                            <span className="text-amber-200" title="Previous / Opening Gold Khata Balance">
+                              Old {calculations.priorCustomerGoldFine > 0 ? '+' : '−'}
+                              {formatFineWeight(Math.abs(calculations.priorCustomerGoldFine), 3)}g
+                            </span>
+                            <span className="op">+</span>
+                          </>
+                        )}
+                        <span className="val-sold" title="Fine Gold Sold">{formatFineWeight(calculations.goldAdjustedFineWeight, 3)}g</span>
                         <span className="op">−</span>
-                        <span className="val-ret text-rose-300" title="Return Exchange Fine Gold">{formatFineWeight(calculations.goldExchangeFineWeight, 4)}g</span>
+                        <span className="val-ret text-rose-300" title="Return Exchange Fine Gold">{formatFineWeight(calculations.goldExchangeFineWeight, 3)}g</span>
                         <span className="op">=</span>
-                        <strong className="val-bal text-amber-300" title="Balance Gold Fine">{formatFineWeight(calculations.goldBalFine, 4)}g</strong>
+                        <strong className="val-bal text-amber-300" title="Combined Gold Fine (Old + Sale − Exchange)">{formatFineWeight(calculations.goldCombinedFine, 3)}g</strong>
                       </span>
                     </div>
                     <div className="equation-line">
@@ -5914,10 +5885,7 @@ export const CreateInvoicePage: React.FC = () => {
                           : 'Auto'}
                       </span>
                       <span className="val-preview font-mono">
-                        {formatFineWeight(
-                          isZeroItemBill ? Number(selectedCustomer?.silver_balance_grams || 0) : calculations.silverBalFine,
-                          3
-                        )}g
+                        {formatFineWeight(calculations.silverCombinedFine, 3)}g
                       </span>
                     </button>
                   </div>
@@ -5926,11 +5894,20 @@ export const CreateInvoicePage: React.FC = () => {
                     <div className="equation-line">
                       <span className="eq-label text-muted">Fine Wt:</span>
                       <span className="eq-formula">
-                        <span className="val-sold" title="Fine Silver Sold">{formatFineWeight(calculations.silverAdjustedFineWeight, 4)}g</span>
+                        {Math.abs(calculations.priorCustomerSilverFine) > 0.0005 && (
+                          <>
+                            <span className="text-slate-300" title="Previous / Opening Silver Khata Balance">
+                              Old {calculations.priorCustomerSilverFine > 0 ? '+' : '−'}
+                              {formatFineWeight(Math.abs(calculations.priorCustomerSilverFine), 3)}g
+                            </span>
+                            <span className="op">+</span>
+                          </>
+                        )}
+                        <span className="val-sold" title="Fine Silver Sold">{formatFineWeight(calculations.silverAdjustedFineWeight, 3)}g</span>
                         <span className="op">−</span>
-                        <span className="val-ret text-rose-300" title="Return Exchange Fine Silver">{formatFineWeight(calculations.silverExchangeFineWeight, 4)}g</span>
+                        <span className="val-ret text-rose-300" title="Return Exchange Fine Silver">{formatFineWeight(calculations.silverExchangeFineWeight, 3)}g</span>
                         <span className="op">=</span>
-                        <strong className="val-bal text-slate-200" title="Balance Silver Fine">{formatFineWeight(calculations.silverBalFine, 4)}g</strong>
+                        <strong className="val-bal text-slate-200" title="Combined Silver Fine (Old + Sale − Exchange)">{formatFineWeight(calculations.silverCombinedFine, 3)}g</strong>
                       </span>
                     </div>
                     <div className="equation-line">
@@ -5979,6 +5956,15 @@ export const CreateInvoicePage: React.FC = () => {
                           : `${formatFineWeight(calculations.goldWholesaleBal, 4)}g BAAKI`}
                     </span>
                   </div>
+                  {Math.abs(calculations.priorCustomerGoldFine) > 0.0005 && (
+                    <div className="flex justify-between text-xs py-0.5 text-amber-200">
+                      <span>Old Gold Khata (Pichla):</span>
+                      <span className="font-mono font-bold">
+                        {calculations.priorCustomerGoldFine > 0 ? '+' : '−'}
+                        {formatFineWeight(Math.abs(calculations.priorCustomerGoldFine), 3)} g
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-xs py-0.5 text-muted">
                     <span>Sale Billable Fine:</span>
                     <span className="font-mono font-bold text-gold">+{formatFineWeight(calculations.goldAdjustedFineWeight, 4)} g</span>
@@ -6052,6 +6038,15 @@ export const CreateInvoicePage: React.FC = () => {
                           : `${formatFineWeight(calculations.silverWholesaleBal, 4)}g BAAKI`}
                     </span>
                   </div>
+                  {Math.abs(calculations.priorCustomerSilverFine) > 0.0005 && (
+                    <div className="flex justify-between text-xs py-0.5 text-slate-200">
+                      <span>Old Silver Khata (Pichla):</span>
+                      <span className="font-mono font-bold">
+                        {calculations.priorCustomerSilverFine > 0 ? '+' : '−'}
+                        {formatFineWeight(Math.abs(calculations.priorCustomerSilverFine), 3)} g
+                      </span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-xs py-0.5 text-muted">
                     <span>Sale Billable Fine:</span>
                     <span className="font-mono font-bold text-slate-200">+{formatFineWeight(calculations.silverAdjustedFineWeight, 4)} g</span>
@@ -7677,17 +7672,35 @@ export const CreateInvoicePage: React.FC = () => {
 
                       {/* Party Khata Summary (Old Due + New Bill = Total - Paid = New Balance with Date) */}
                       {activePrintProfile.show_party_khata_summary && (() => {
+                        const invItems = createdInvoice.items || [];
                         const exItems = createdInvoice.exchange?.items || [];
-                        const goldEx = isWholesaleCreatedBill
-                          ? exItems
-                            .filter((ex: any) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
-                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
-                          : 0;
-                        const silverEx = isWholesaleCreatedBill
-                          ? exItems
-                            .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
-                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
-                          : 0;
+                        const isGoldName = (n?: string) => {
+                          const u = (n || '').toUpperCase();
+                          return !u.includes('SILVER') && !u.includes('DIAMOND') && !u.includes('PLATINUM');
+                        };
+                        const gSaleF = invItems
+                          .filter((it: any) => isGoldName(it.metal_name))
+                          .reduce((s: number, it: any) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+                        const sSaleF = invItems
+                          .filter((it: any) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+                          .reduce((s: number, it: any) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+                        const gExAll = exItems
+                          .filter((ex: any) => isGoldName(ex.metal_name))
+                          .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+                        const sExAll = exItems
+                          .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
+                          .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+                        const gCutRaw = Number(createdInvoice.gold_rate_cut_rate || 0) > 0 ? Number(createdInvoice.gold_rate_cut_weight || 0) : 0;
+                        const sCutRaw = Number(createdInvoice.silver_rate_cut_rate || 0) > 0 ? Number(createdInvoice.silver_rate_cut_weight || 0) : 0;
+
+                        const goldEx = isWholesaleCreatedBill ? gExAll : 0;
+                        const silverEx = isWholesaleCreatedBill ? sExAll : 0;
+                        const goldCutSettled = isWholesaleCreatedBill
+                          ? gCutRaw
+                          : (Number(createdInvoice.gold_rate_cut_rate || 0) > 0 ? gCutRaw - (gSaleF - gExAll) : 0);
+                        const silverCutSettled = isWholesaleCreatedBill
+                          ? sCutRaw
+                          : (Number(createdInvoice.silver_rate_cut_rate || 0) > 0 ? sCutRaw - (sSaleF - sExAll) : 0);
                         const goldPay = (createdInvoice.payments || [])
                           .filter((p) => p.payment_mode === 'GOLD' && (isWholesaleCreatedBill || Number(p.amount || 0) === 0))
                           .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
@@ -7704,10 +7717,10 @@ export const CreateInvoicePage: React.FC = () => {
                             isCashRefundFlow={Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0) < 0}
                             previousGoldBalance={createdInvoice.previous_gold_balance}
                             closingGoldBalance={createdInvoice.closing_gold_balance}
-                            goldPaidOrExch={goldEx + goldPay}
+                            goldPaidOrExch={goldEx + goldPay + goldCutSettled}
                             previousSilverBalance={createdInvoice.previous_silver_balance}
                             closingSilverBalance={createdInvoice.closing_silver_balance}
-                            silverPaidOrExch={silverEx + silverPay}
+                            silverPaidOrExch={silverEx + silverPay + silverCutSettled}
                           />
                         );
                       })()}
@@ -7764,10 +7777,10 @@ export const CreateInvoicePage: React.FC = () => {
                         const silverCutAmt = Number(createdInvoice.silver_rate_cut_amount || 0);
                         const totalCutFine = (goldCutRate > 0 ? goldCutWt : 0) + (silverCutRate > 0 ? silverCutWt : 0);
                         const isZeroItemWholesalePrint = (createdInvoice.items || []).length === 0 && exchFine <= 0.0005;
-                        const priorFineForPrint = isZeroItemWholesalePrint
-                          ? Number(createdInvoice.previous_gold_balance || 0) + Number(createdInvoice.previous_silver_balance || 0)
-                          : 0;
-                        const balFine = (isZeroItemWholesalePrint ? priorFineForPrint : totalBillableFine) - exchFine - paidFine - totalCutFine;
+                        const priorFineForPrint =
+                          Number(createdInvoice.previous_gold_balance || 0) +
+                          Number(createdInvoice.previous_silver_balance || 0);
+                        const balFine = priorFineForPrint + totalBillableFine - exchFine - paidFine - totalCutFine;
                         const isFineSettled = Math.abs(balFine) <= 0.0005;
 
                         const totalLabour = (createdInvoice.items || []).reduce(
@@ -7784,6 +7797,15 @@ export const CreateInvoicePage: React.FC = () => {
                             <div className="ledger-row font-bold text-slate-800 border-b pb-1 mb-1">
                               <span>WHOLESALE FINE-TO-FINE SETTLEMENT</span>
                             </div>
+                            {Math.abs(priorFineForPrint) > 0.0005 && (
+                              <div className="ledger-row text-amber-900">
+                                <span>Old Metal Khata (Pichla):</span>
+                                <strong className="font-mono font-bold">
+                                  {priorFineForPrint > 0 ? '+' : '−'}
+                                  {formatFineWeight(Math.abs(priorFineForPrint), 3)}g
+                                </strong>
+                              </div>
+                            )}
                             {!isZeroItemWholesalePrint && (
                               <div className="ledger-row highlight">
                                 <span>Total Billable Fine Wt:</span>

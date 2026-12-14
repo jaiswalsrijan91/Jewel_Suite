@@ -496,6 +496,16 @@ export const CustomerSearchSelect: React.FC<CustomerSearchSelectProps> = ({
                         }
                         return null;
                       })()}
+                      {Number(cust.gold_balance_grams || 0) !== 0 && (
+                        <span className="item-balance-tag font-mono" style={{ background: 'rgba(245, 158, 11, 0.14)', color: '#b45309', border: '1px solid rgba(245, 158, 11, 0.35)' }}>
+                          Au: {Number(cust.gold_balance_grams) > 0 ? `+${Number(cust.gold_balance_grams).toFixed(3)}g Baaki` : `${Number(cust.gold_balance_grams).toFixed(3)}g Jama`}
+                        </span>
+                      )}
+                      {Number(cust.silver_balance_grams || 0) !== 0 && (
+                        <span className="item-balance-tag font-mono" style={{ background: 'rgba(148, 163, 184, 0.18)', color: '#475569', border: '1px solid rgba(100, 116, 139, 0.35)' }}>
+                          Ag: {Number(cust.silver_balance_grams) > 0 ? `+${Number(cust.silver_balance_grams).toFixed(3)}g Baaki` : `${Number(cust.silver_balance_grams).toFixed(3)}g Jama`}
+                        </span>
+                      )}
                       <span className={`cust-type-pill ${cust.customer_type?.toLowerCase() || 'retail'}`}>
                         {cust.customer_type || 'RETAIL'}
                       </span>

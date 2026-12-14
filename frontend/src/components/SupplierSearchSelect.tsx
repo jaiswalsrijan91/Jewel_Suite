@@ -199,6 +199,13 @@ export const SupplierSearchSelect: React.FC<SupplierSearchSelectProps> = ({
     setSearchQuery('');
   };
 
+  const getInitials = (name: string) => {
+    const parts = (name || '').trim().split(/\s+/);
+    if (parts.length === 0 || !parts[0]) return 'S';
+    if (parts.length === 1) return parts[0].substring(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  };
+
   const isCashSupplier = useMemo(() => {
     if (!selectedSupplier) return false;
     const n = (selectedSupplier.name || '').toUpperCase();
@@ -231,90 +238,26 @@ export const SupplierSearchSelect: React.FC<SupplierSearchSelectProps> = ({
       >
         {selectedSupplier ? (
           <div className="selected-customer-pill uppercase">
-            <div className={`customer-avatar-badge ${isCashSupplier ? 'is-cash' : 'is-supplier'}`}>
-              {isCashSupplier ? (
-                <Banknote size={15} />
-              ) : (
-                (selectedSupplier.supplier_code || selectedSupplier.name.slice(0, 2)).toUpperCase()
-              )}
+            <div className={`customer-avatar-badge ${isCashSupplier ? 'is-cash' : ''}`}>
+              {isCashSupplier ? <Banknote size={15} /> : getInitials(selectedSupplier.name)}
             </div>
             <div className="selected-customer-details">
               <div className="selected-customer-name-row">
-                <span className="selected-name font-bold text-main">
-                  {selectedSupplier.name}
-                </span>
-                {selectedSupplier.supplier_code && !isCashSupplier && (
-                  <span className="selected-code-badge font-mono">
-                    {selectedSupplier.supplier_code}
-                  </span>
-                )}
-                {isCashSupplier && (
-                  <span className="selected-walkin-badge">
-                    SPOT CASH PURCHASE
-                  </span>
-                )}
-              </div>
-              <div className="customer-contact-line text-xs text-muted">
-                {selectedSupplier.contact_person && (
-                  <>
-                    <span className="text-gold font-medium">Attn: {selectedSupplier.contact_person}</span>
-                    <span className="customer-contact-bullet">•</span>
-                  </>
-                )}
+                <span className="selected-name">{selectedSupplier.name}</span>
                 {selectedSupplier.phone && (
-                  <span className="customer-contact-phone">
-                    <Phone size={10} className="inline-icon" />
-                    <span>{selectedSupplier.phone}</span>
+                  <span className="selected-phone font-mono">
+                    <Phone size={11} className="inline-icon" />
+                    {selectedSupplier.phone}
                   </span>
                 )}
-                {selectedSupplier.phone && (selectedSupplier.address || selectedSupplier.city) && (
-                  <span className="customer-contact-bullet">•</span>
-                )}
-                {(selectedSupplier.address || selectedSupplier.city) && (
-                  <span className="customer-contact-address">
-                    <MapPin size={10} className="inline-icon" />
-                    <span>{[selectedSupplier.address, selectedSupplier.city].filter(Boolean).join(', ')}</span>
+                {isCashSupplier ? (
+                  <span className="selected-balance-pill is-cash-sale font-mono">CASH PURCHASE</span>
+                ) : (
+                  <span className="selected-type-badge wholesale">
+                    {selectedSupplier.supplier_code || 'SUPPLIER'}
                   </span>
-                )}
-                {selectedSupplier.gstin && (
-                  <>
-                    <span className="customer-contact-bullet">•</span>
-                    <span className="text-gold">GST: {selectedSupplier.gstin}</span>
-                  </>
                 )}
               </div>
-
-              {/* Live Closing Balances */}
-              {!isCashSupplier && (
-                <div className="supplier-select-balances flex items-center gap-2 mt-0.5 text-[11px] font-mono">
-                  {selectedSupplier.current_balance !== undefined && selectedSupplier.current_balance !== null && (
-                    <span
-                      className={`font-semibold ${
-                        Number(selectedSupplier.current_balance) > 0
-                          ? 'text-rose-400'
-                          : Number(selectedSupplier.current_balance) < 0
-                          ? 'text-emerald-400'
-                          : 'text-muted'
-                      }`}
-                    >
-                      Bal: ₹{Math.abs(Number(selectedSupplier.current_balance)).toLocaleString('en-IN')}{' '}
-                      {Number(selectedSupplier.current_balance) > 0 ? 'Jama (Cr)' : Number(selectedSupplier.current_balance) < 0 ? 'Baaki (Dr)' : 'Nil'}
-                    </span>
-                  )}
-                  {Number(selectedSupplier.gold_balance_grams || 0) !== 0 && (
-                    <span className="text-amber-400 font-semibold">
-                      Au: {Number(selectedSupplier.gold_balance_grams).toFixed(3)}g{' '}
-                      {Number(selectedSupplier.gold_balance_grams) > 0 ? 'Jama (Cr)' : 'Baaki (Dr)'}
-                    </span>
-                  )}
-                  {Number(selectedSupplier.silver_balance_grams || 0) !== 0 && (
-                    <span className="text-slate-300 font-semibold">
-                      Ag: {Number(selectedSupplier.silver_balance_grams).toFixed(3)}g{' '}
-                      {Number(selectedSupplier.silver_balance_grams) > 0 ? 'Jama (Cr)' : 'Baaki (Dr)'}
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
           </div>
         ) : (
@@ -455,7 +398,7 @@ export const SupplierSearchSelect: React.FC<SupplierSearchSelectProps> = ({
                   >
                     <div className="item-avatar-col">
                       <div className="item-avatar-circle">
-                        {(supplier.supplier_code || supplier.name.slice(0, 2)).toUpperCase()}
+                        {getInitials(supplier.name)}
                       </div>
                     </div>
 

@@ -6,6 +6,7 @@ import { supplierApi, productApi, rateApi, customerApi } from '../../services/ma
 import { settingsApi, ShopProfile, ShopReceivingAccount, ColumnVisibilityProfile, DEFAULT_COLUMN_VISIBILITY_PROFILE, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, resolveColumnProfile } from '../../services/settings';
 import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
+import { SupplierDetailsModal } from '../../components/SupplierDetailsModal';
 import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
 import { buildPurchaseBillWhatsAppText } from '../../utils/whatsappShare';
 import {
@@ -148,6 +149,7 @@ interface PaymentRow {
   rate_error?: string;
   is_auto_weight?: boolean;
   is_auto?: boolean;
+  auto_manual_override?: boolean;
   last_edited?: 'weight' | 'fine' | 'amount';
 }
 
@@ -240,8 +242,9 @@ export const PurchaseBillsPage: React.FC = () => {
   // Submission State
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Quick Supplier Creation Modal State
+  // Quick Supplier Creation & Details Modal State
   const [showSupplierModal, setShowSupplierModal] = useState<boolean>(false);
+  const [showSupplierDetailsModal, setShowSupplierDetailsModal] = useState<boolean>(false);
   const [supplierSubmitting, setSupplierSubmitting] = useState<boolean>(false);
   const [supplierFormError, setSupplierFormError] = useState<string | null>(null);
   const [supplierPrimaryDirection, setSupplierPrimaryDirection] = useState<'DEBIT' | 'CREDIT'>('CREDIT');
@@ -1209,9 +1212,9 @@ export const PurchaseBillsPage: React.FC = () => {
           ? fineWeightDec.toNumber()
           : '';
 
-        const keepAutoOnZeroItem = Boolean(isZeroItemBill && p.is_auto);
+        const keepAuto = Boolean(p.is_auto);
 
-        if (isFineToFine && !keepAutoOnZeroItem) {
+        if (isFineToFine && !keepAuto) {
           return {
             ...p,
             metal_weight: sanitized,
@@ -1221,6 +1224,7 @@ export const PurchaseBillsPage: React.FC = () => {
             amount: '',
             last_edited: 'weight',
             is_auto: false,
+            auto_manual_override: false,
             rate_error: undefined,
           };
         }
@@ -1232,7 +1236,8 @@ export const PurchaseBillsPage: React.FC = () => {
             fine_weight: fineWeight,
             amount: '',
             last_edited: 'weight',
-            is_auto: keepAutoOnZeroItem,
+            is_auto: keepAuto,
+            auto_manual_override: keepAuto,
             rate_error: "Today's benchmark rate not configured on dashboard to calculate payment value",
           };
         }
@@ -1249,7 +1254,8 @@ export const PurchaseBillsPage: React.FC = () => {
           metal_rate: rate.toNumber(),
           amount,
           last_edited: 'weight',
-          is_auto: keepAutoOnZeroItem,
+          is_auto: keepAuto,
+          auto_manual_override: keepAuto,
           rate_error: undefined,
         };
       })
@@ -1281,13 +1287,15 @@ export const PurchaseBillsPage: React.FC = () => {
           newWeight = w.toNumber();
           newFine = w.times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
         }
+        const keepAutoAmt = Boolean(p.is_auto);
         return {
           ...p,
           amount: sanitized,
           metal_weight: newWeight,
           fine_weight: newFine,
           last_edited: 'amount',
-          is_auto: Boolean(isZeroItemBill && p.is_auto),
+          is_auto: keepAutoAmt,
+          auto_manual_override: keepAutoAmt,
         };
       })
     );
@@ -1347,7 +1355,7 @@ export const PurchaseBillsPage: React.FC = () => {
         let newFine = p.fine_weight;
         let newAmt = p.amount;
 
-        if (p.is_auto && !isZeroItemBill && tunch.gt(0)) {
+        if (p.is_auto && !p.auto_manual_override && tunch.gt(0)) {
           const target = getPurchaseAutoMetalTarget(
             isGold ? 'GOLD' : 'SILVER',
             resolvedPurityId,
@@ -1832,15 +1840,18 @@ export const PurchaseBillsPage: React.FC = () => {
     const silverBalFine = silverAdjustedFineWeight.minus(silverExchangeFineWeight).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
     const silverBalAmount = silverPurchaseAmount.minus(silverExchangeAmount).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
-    // Remaining Fine Metal Balance after Gold/Silver Metal Payments & Bhav-Cut (for Fine-to-Fine Metal Khata summary)
+    // Always combine Supplier's Old Metal Khata + Current Bill Diff (Old + Inward Fine − Exchange Fine)!
     const activeSupForCalc = suppliers.find((s) => s.id === supplierId);
-    const baseGoldFine = isZeroItemBill ? toDecimal(activeSupForCalc?.gold_balance_grams || 0) : goldBalFine;
-    const baseSilverFine = isZeroItemBill ? toDecimal(activeSupForCalc?.silver_balance_grams || 0) : silverBalFine;
-    const goldRemainingFine = baseGoldFine
+    const priorSupplierGoldFine = toDecimal(activeSupForCalc?.gold_balance_grams || 0);
+    const priorSupplierSilverFine = toDecimal(activeSupForCalc?.silver_balance_grams || 0);
+    const goldCombinedFine = priorSupplierGoldFine.plus(goldBalFine).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    const silverCombinedFine = priorSupplierSilverFine.plus(silverBalFine).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+
+    const goldRemainingFine = goldCombinedFine
       .minus(goldPaymentFineGrams)
       .minus(hasGoldRateCut ? goldRateCutWeight : 0)
       .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
-    const silverRemainingFine = baseSilverFine
+    const silverRemainingFine = silverCombinedFine
       .minus(silverPaymentFineGrams)
       .minus(hasSilverRateCut ? silverRateCutWeight : 0)
       .toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
@@ -1849,6 +1860,10 @@ export const PurchaseBillsPage: React.FC = () => {
     return {
       metalBreakdowns,
       exchangeMetalBreakdowns,
+      priorSupplierGoldFine: priorSupplierGoldFine.toNumber(),
+      priorSupplierSilverFine: priorSupplierSilverFine.toNumber(),
+      goldCombinedFine: goldCombinedFine.toNumber(),
+      silverCombinedFine: silverCombinedFine.toNumber(),
       goldPurchaseAmount: goldPurchaseAmount.toNumber(),
       goldExchangeAmount: goldExchangeAmount.toNumber(),
       goldBalFine: goldBalFine.toNumber(),
@@ -2051,12 +2066,10 @@ export const PurchaseBillsPage: React.FC = () => {
     const rate = Number(currentRate || info.applicableRate || 0);
     const tunch = Number(currentTunch || info.tunchPercent || 99.9);
 
-    const activeSupForAuto = suppliers.find((s) => s.id === supplierId);
-    const totalMetalFineDue = isZeroItemBill
-      ? Number(isGold ? (activeSupForAuto?.gold_balance_grams || 0) : (activeSupForAuto?.silver_balance_grams || 0))
-      : isGold
-        ? calculations.goldBalFine
-        : calculations.silverBalFine;
+    // Always combine Supplier's Old Metal Khata + Current Bill Diff (Old + Inward Fine − Exchange Fine)!
+    const totalMetalFineDue = isGold
+      ? calculations.goldCombinedFine
+      : calculations.silverCombinedFine;
     const otherSameMetalFine = activePayments
       .filter((p) => p.payment_mode === metalType && (!targetPaymentId || p.id !== targetPaymentId))
       .reduce((sum, p) => sum.plus(toDecimal(p.fine_weight || p.metal_weight || 0)), new Decimal(0));
@@ -2068,7 +2081,7 @@ export const PurchaseBillsPage: React.FC = () => {
         ? new Decimal(balFine).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber()
         : new Decimal(balFine).times(100).dividedBy(tunch).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
       const calcAmt = rate > 0
-        ? new Decimal(calcWeight).times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber()
+        ? new Decimal(balFine).times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber()
         : '';
 
       return {
@@ -2092,22 +2105,10 @@ export const PurchaseBillsPage: React.FC = () => {
         const autoTarget = getPurchaseAutoMetalTarget(metalType, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
         const info = findMetalAndPurity(metalType, p.purity_id);
         const resolvedRate = Number(p.metal_rate || info.applicableRate || 0);
-        if (willBeAuto && isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
-          const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
-          const fineDec = toDecimal(p.metal_weight).times(tunch).dividedBy(100).toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
-          const amt = resolvedRate > 0 ? fineDec.times(resolvedRate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber() : p.amount;
-          return {
-            ...p,
-            is_auto: true,
-            fine_weight: fineDec.toNumber(),
-            metal_rate: resolvedRate > 0 ? resolvedRate : p.metal_rate,
-            amount: amt,
-            last_edited: 'weight',
-          };
-        }
         return {
           ...p,
           is_auto: willBeAuto,
+          auto_manual_override: false,
           metal_rate: willBeAuto && (!p.metal_rate || Number(p.metal_rate) <= 0) && resolvedRate > 0 ? resolvedRate : p.metal_rate,
           metal_weight: willBeAuto ? autoTarget.metalWeight : p.metal_weight,
           fine_weight: willBeAuto ? autoTarget.fineWeight : p.fine_weight,
@@ -2124,7 +2125,7 @@ export const PurchaseBillsPage: React.FC = () => {
 
     if (anyAutoActive) {
       setPayments((prev) =>
-        prev.map((p) => (p.payment_mode === metalType ? { ...p, is_auto: false } : p))
+        prev.map((p) => (p.payment_mode === metalType ? { ...p, is_auto: false, auto_manual_override: false } : p))
       );
       showToast('success', `${isGold ? 'Gold' : 'Silver'} Auto mode disabled`);
       return;
@@ -2140,6 +2141,7 @@ export const PurchaseBillsPage: React.FC = () => {
           return {
             ...p,
             is_auto: true,
+            auto_manual_override: false,
             metal_weight: autoTarget.metalWeight,
             fine_weight: autoTarget.fineWeight,
             amount: autoTarget.amount,
@@ -2187,31 +2189,15 @@ export const PurchaseBillsPage: React.FC = () => {
     )
     .join('|');
 
-  // On standalone 0-item Bhav Cut, re-pull supplier's Metal Khata balance into Auto rows when supplierId changes
-  const prevAutoSupplierIdRef = useRef<string>(supplierId);
+  // Re-sync Auto rows whenever supplierId or combined metal balance (Old + Inward − Exchange) changes!
+  const prevCombinedPurAutoSigRef = useRef<string>(
+    `${supplierId}|${calculations.goldCombinedFine}|${calculations.silverCombinedFine}`
+  );
   useEffect(() => {
-    if (prevAutoSupplierIdRef.current === supplierId) return;
-    prevAutoSupplierIdRef.current = supplierId;
-    if (!isZeroItemBill) return;
-    setPayments((prev) => {
-      let changed = false;
-      const next = prev.map((p) => {
-        if (!p.is_auto || (p.payment_mode !== 'GOLD' && p.payment_mode !== 'SILVER')) return p;
-        const autoTarget = getPurchaseAutoMetalTarget(p.payment_mode, p.purity_id, p.metal_rate, p.tunch_percent, p.id, prev);
-        changed = true;
-        return {
-          ...p,
-          metal_weight: autoTarget.metalWeight,
-          fine_weight: autoTarget.fineWeight,
-          amount: autoTarget.amount,
-        };
-      });
-      return changed ? next : prev;
-    });
-  }, [supplierId, isZeroItemBill, suppliers]);
+    const nextSig = `${supplierId}|${calculations.goldCombinedFine}|${calculations.silverCombinedFine}`;
+    const balanceSourceChanged = prevCombinedPurAutoSigRef.current !== nextSig;
+    prevCombinedPurAutoSigRef.current = nextSig;
 
-  // Keep Auto mode payment rows synced with latest signed Net Metal & Return Balance
-  useEffect(() => {
     setPayments((prev) => {
       let hasChanges = false;
       const updated = prev.map((p) => {
@@ -2220,7 +2206,7 @@ export const PurchaseBillsPage: React.FC = () => {
         const isSilver = p.payment_mode === 'SILVER';
         if (!isGold && !isSilver) return p;
 
-        if (isZeroItemBill && p.metal_weight !== undefined && p.metal_weight !== '' && Math.abs(Number(p.metal_weight)) > 0.0005) {
+        if (p.auto_manual_override && !balanceSourceChanged && p.metal_weight !== undefined && p.metal_weight !== '') {
           const info = findMetalAndPurity(isGold ? 'GOLD' : 'SILVER', p.purity_id);
           const rate = toDecimal(p.metal_rate || info.applicableRate || 0);
           const tunch = toDecimal(p.tunch_percent !== undefined && p.tunch_percent !== '' ? p.tunch_percent : 100);
@@ -2250,11 +2236,13 @@ export const PurchaseBillsPage: React.FC = () => {
         if (
           p.metal_weight !== autoTarget.metalWeight ||
           p.fine_weight !== autoTarget.fineWeight ||
-          p.amount !== autoTarget.amount
+          p.amount !== autoTarget.amount ||
+          p.auto_manual_override
         ) {
           hasChanges = true;
           return {
             ...p,
+            auto_manual_override: false,
             metal_weight: autoTarget.metalWeight,
             fine_weight: autoTarget.fineWeight,
             amount: autoTarget.amount,
@@ -2265,7 +2253,11 @@ export const PurchaseBillsPage: React.FC = () => {
       return hasChanges ? updated : prev;
     });
   }, [
+    supplierId,
+    suppliers,
     isZeroItemBill,
+    calculations.goldCombinedFine,
+    calculations.silverCombinedFine,
     calculations.goldBalFine,
     calculations.goldBalAmount,
     calculations.silverBalFine,
@@ -2643,8 +2635,8 @@ export const PurchaseBillsPage: React.FC = () => {
         discount_amount: toDecimal(discountAmount).toNumber(),
         gst_rate: toDecimal(gstRate).toNumber(),
         exchange_amount: isFineToFine ? 0 : calculations.totalExchangeValue,
-        exchange_gold_fine: isFineToFine ? calculations.goldExchangeFineWeight : 0,
-        exchange_silver_fine: isFineToFine ? calculations.silverExchangeFineWeight : 0,
+        exchange_gold_fine: calculations.goldExchangeFineWeight,
+        exchange_silver_fine: calculations.silverExchangeFineWeight,
         gold_rate_cut_weight: calculations.hasGoldRateCut ? calculations.goldRateCutWeight : 0,
         gold_rate_cut_rate: calculations.hasGoldRateCut ? calculations.goldRateCutRate : 0,
         gold_rate_cut_amount: calculations.hasGoldRateCut ? calculations.goldRateCutAmount : 0,
@@ -3284,9 +3276,22 @@ export const PurchaseBillsPage: React.FC = () => {
                 />
               </div>
 
-              {/* Phone, GSTIN & Address Box */}
+              {/* Phone & Khata Balance Box (Unified Retail Sale Style) */}
               <div className="meta-col contact-col">
-                <label className="meta-label">Supplier Contact & GSTIN</label>
+                <div className="meta-header-row">
+                  <label className="meta-label">Phone & Khata Balance</label>
+                  {selectedSupplier && !isCashSupplier && (
+                    <button
+                      type="button"
+                      className="view-cust-details-btn"
+                      onClick={() => setShowSupplierDetailsModal(true)}
+                      title="View detailed breakdown of supplier payables, metal khata, and ledger"
+                    >
+                      <Eye size={12} />
+                      <span>View Details</span>
+                    </button>
+                  )}
+                </div>
                 <div className="customer-info-box font-mono text-xs">
                   {isCashSupplier ? (
                     <div className="cash-walkin-banner">
@@ -3298,34 +3303,22 @@ export const PurchaseBillsPage: React.FC = () => {
                         Spot cash payment at counter • No supplier khata record maintained
                       </div>
                     </div>
-                  ) : (
-                    <div className="customer-contact-wrapper">
+                  ) : selectedSupplier ? (
+                    <>
                       <div className="customer-contact-line">
-                        {selectedSupplier?.contact_person && (
-                          <>
-                            <span className="text-gold font-medium">Attn: {selectedSupplier.contact_person}</span>
-                            <span className="customer-contact-bullet">•</span>
-                          </>
-                        )}
                         <span className="customer-contact-phone font-mono">
                           <Phone size={11} className="inline-icon text-gold" />
-                          <span>{selectedSupplier?.phone || 'No Phone'}</span>
+                          <span>{selectedSupplier.phone || 'No Phone'}</span>
                         </span>
-                        {selectedSupplier?.alternate_phone && (
-                          <>
-                            <span className="customer-contact-bullet">•</span>
-                            <span className="font-mono text-muted text-xs">Alt: {selectedSupplier.alternate_phone}</span>
-                          </>
-                        )}
                         <span className="customer-contact-bullet">•</span>
                         <span
                           className="customer-contact-address"
-                          title={[selectedSupplier?.address, selectedSupplier?.city].filter(Boolean).join(', ') || 'Counter Purchase'}
+                          title={[selectedSupplier.address, selectedSupplier.city].filter(Boolean).join(', ') || 'Counter Purchase'}
                         >
                           <MapPin size={11} className="inline-icon text-muted" />
-                          <span>{[selectedSupplier?.address, selectedSupplier?.city].filter(Boolean).join(', ') || 'Counter Purchase'}</span>
+                          <span>{[selectedSupplier.address, selectedSupplier.city].filter(Boolean).join(', ') || 'Counter Purchase'}</span>
                         </span>
-                        {selectedSupplier?.gstin && (
+                        {selectedSupplier.gstin && (
                           <>
                             <span className="customer-contact-bullet">•</span>
                             <span className="text-gold font-mono">GST: {selectedSupplier.gstin}</span>
@@ -3333,67 +3326,43 @@ export const PurchaseBillsPage: React.FC = () => {
                         )}
                       </div>
 
-                      {/* Supplier Closing & Live Balances Badges */}
-                      {selectedSupplier && (
-                        <div className="supplier-khata-badges mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-                          {/* Monetary Balance */}
-                          <span
-                            className={`px-2 py-0.5 rounded font-mono font-bold flex items-center gap-1 ${
-                              Number(selectedSupplier.current_balance || 0) > 0
-                                ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                                : Number(selectedSupplier.current_balance || 0) < 0
-                                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                                : 'bg-zinc-800 text-zinc-400 border border-zinc-700'
-                            }`}
-                            title="Current Khata balance: Cr = Shop owes Supplier (Payable), Dr = Advance paid to Supplier"
-                          >
-                            <Banknote size={11} />
+                      <div className="customer-khata-line">
+                        {selectedSupplier.current_balance !== undefined && Math.abs(Number(selectedSupplier.current_balance)) > 0.005 ? (
+                          <span className={`khata-pill ${Number(selectedSupplier.current_balance) > 0 ? 'is-due' : 'is-adv'}`}>
                             <span>
-                              {Number(selectedSupplier.current_balance || 0) > 0
-                                ? `Khata: ₹${Number(selectedSupplier.current_balance).toLocaleString('en-IN')} Cr (Payable)`
-                                : Number(selectedSupplier.current_balance || 0) < 0
-                                ? `Khata: ₹${Math.abs(Number(selectedSupplier.current_balance)).toLocaleString('en-IN')} Dr (Advance)`
-                                : 'Khata: ₹0.00 (Nil)'}
+                              {Number(selectedSupplier.current_balance) > 0
+                                ? `Jama / Payable (Cr): ₹${Number(selectedSupplier.current_balance).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`
+                                : `Advance / Baaki (Dr): ₹${Math.abs(Number(selectedSupplier.current_balance)).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`}
                             </span>
                           </span>
+                        ) : (
+                          <span className="khata-pill is-settled">
+                            <span>Khata: ₹0.00 Settled</span>
+                          </span>
+                        )}
 
-                          {/* Gold Balance */}
-                          {Number(selectedSupplier.gold_balance_grams || 0) !== 0 && (
-                            <span
-                              className={`px-2 py-0.5 rounded font-mono font-bold flex items-center gap-1 ${
-                                Number(selectedSupplier.gold_balance_grams || 0) > 0
-                                  ? 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
-                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                              }`}
-                              title="Live Gold Balance: Cr = Shop owes Gold to Supplier, Dr = Supplier owes Gold to Shop"
-                            >
-                              <Coins size={11} />
-                              <span>
-                                Au: {Number(selectedSupplier.gold_balance_grams).toFixed(3)}g{' '}
-                                {Number(selectedSupplier.gold_balance_grams || 0) > 0 ? 'Cr (Payable)' : 'Dr (Owed)'}
-                              </span>
+                        {selectedSupplier.gold_balance_grams !== undefined && Math.abs(Number(selectedSupplier.gold_balance_grams)) > 0.0005 && (
+                          <span className="khata-gold-pill" title="Supplier Gold Fine Khata Balance">
+                            <Coins size={11} className="inline-icon" />
+                            <span>
+                              Au: {Number(selectedSupplier.gold_balance_grams) > 0 ? `+${Number(selectedSupplier.gold_balance_grams).toFixed(3)}g Jama (Cr)` : `${Number(selectedSupplier.gold_balance_grams).toFixed(3)}g Baaki (Dr)`}
                             </span>
-                          )}
+                          </span>
+                        )}
 
-                          {/* Silver Balance */}
-                          {Number(selectedSupplier.silver_balance_grams || 0) !== 0 && (
-                            <span
-                              className={`px-2 py-0.5 rounded font-mono font-bold flex items-center gap-1 ${
-                                Number(selectedSupplier.silver_balance_grams || 0) > 0
-                                  ? 'bg-slate-300/15 text-slate-200 border border-slate-400/30'
-                                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
-                              }`}
-                              title="Live Silver Balance: Cr = Shop owes Silver to Supplier, Dr = Supplier owes Silver to Shop"
-                            >
-                              <Scale size={11} />
-                              <span>
-                                Ag: {Number(selectedSupplier.silver_balance_grams).toFixed(3)}g{' '}
-                                {Number(selectedSupplier.silver_balance_grams || 0) > 0 ? 'Cr (Payable)' : 'Dr (Owed)'}
-                              </span>
+                        {selectedSupplier.silver_balance_grams !== undefined && Math.abs(Number(selectedSupplier.silver_balance_grams)) > 0.0005 && (
+                          <span className="khata-silver-pill" title="Supplier Silver Fine Khata Balance">
+                            <Scale size={11} className="inline-icon" />
+                            <span>
+                              Ag: {Number(selectedSupplier.silver_balance_grams) > 0 ? `+${Number(selectedSupplier.silver_balance_grams).toFixed(3)}g Jama (Cr)` : `${Number(selectedSupplier.silver_balance_grams).toFixed(3)}g Baaki (Dr)`}
                             </span>
-                          )}
-                        </div>
-                      )}
+                          </span>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="text-muted text-xs italic py-1">
+                      Select supplier to view phone & khata balance
                     </div>
                   )}
                 </div>
@@ -5207,6 +5176,15 @@ export const PurchaseBillsPage: React.FC = () => {
                           <span className="font-bold text-xs text-amber-600">🟡 GOLD FINE KHATA</span>
                           <span className="text-3xs font-mono text-muted">Pure 999 Fine (g)</span>
                         </div>
+                        {Math.abs(calculations.priorSupplierGoldFine) > 0.0005 && (
+                          <div className="fine-khata-row-line font-mono text-amber-700">
+                            <span>Old Gold Khata (Pichla):</span>
+                            <span className="font-semibold">
+                              {calculations.priorSupplierGoldFine > 0 ? '+' : '−'}
+                              {formatFineWeight(Math.abs(calculations.priorSupplierGoldFine), 3)} g
+                            </span>
+                          </div>
+                        )}
                         <div className="fine-khata-row-line font-mono">
                           <span className="text-muted">Inward Billable Fine (Cr):</span>
                           <span className="font-semibold">{formatFineWeight(calculations.goldAdjustedFineWeight, 4)} g</span>
@@ -5219,8 +5197,14 @@ export const PurchaseBillsPage: React.FC = () => {
                         )}
                         <div className="fine-khata-row-line font-mono font-bold">
                           <span>Net Gold Fine Payable:</span>
-                          <span className="text-amber-600">{formatFineWeight(calculations.goldBalFine, 4)} g</span>
+                          <span className="text-amber-600">{formatFineWeight(calculations.goldCombinedFine, 4)} g</span>
                         </div>
+                        {calculations.hasGoldRateCut && (
+                          <div className="fine-khata-row-line font-mono text-amber-700 font-semibold">
+                            <span>Gold Bhav Cut (@ ₹{formatMetalRate(calculations.goldRateCutRate)}/g):</span>
+                            <span>− {formatFineWeight(calculations.goldRateCutWeight, 3)} g</span>
+                          </div>
+                        )}
                         <div className="fine-khata-row-line font-mono text-emerald-600">
                           <span>Gold Metal Paid (Dr):</span>
                           <span>− {formatFineWeight(calculations.goldPaymentFineGrams, 4)} g</span>
@@ -5327,12 +5311,7 @@ export const PurchaseBillsPage: React.FC = () => {
                                 : 'Auto'}
                             </span>
                             <span className="val-preview font-mono">
-                              {formatFineWeight(
-                                isZeroItemBill
-                                  ? Number(suppliers.find((s) => s.id === supplierId)?.gold_balance_grams || 0)
-                                  : calculations.goldBalFine,
-                                3
-                              )}g
+                              {formatFineWeight(calculations.goldCombinedFine, 3)}g
                             </span>
                           </button>
                         </div>
@@ -5341,11 +5320,20 @@ export const PurchaseBillsPage: React.FC = () => {
                           <div className="equation-line">
                             <span className="eq-label text-muted">Fine Wt:</span>
                             <span className="eq-formula">
-                              <span className="val-sold" title="Fine Gold Inward">{formatFineWeight(calculations.goldFineWeight, 4)}g</span>
+                              {Math.abs(calculations.priorSupplierGoldFine) > 0.0005 && (
+                                <>
+                                  <span className="text-amber-200" title="Previous / Opening Supplier Gold Khata">
+                                    Old {calculations.priorSupplierGoldFine > 0 ? '+' : '−'}
+                                    {formatFineWeight(Math.abs(calculations.priorSupplierGoldFine), 3)}g
+                                  </span>
+                                  <span className="op">+</span>
+                                </>
+                              )}
+                              <span className="val-sold" title="Fine Gold Inward">{formatFineWeight(calculations.goldAdjustedFineWeight, 3)}g</span>
                               <span className="op">−</span>
-                              <span className="val-ret text-rose-300" title="Return Exchange Fine Gold">{formatFineWeight(calculations.goldExchangeFineWeight, 4)}g</span>
+                              <span className="val-ret text-rose-300" title="Return Exchange Fine Gold">{formatFineWeight(calculations.goldExchangeFineWeight, 3)}g</span>
                               <span className="op">=</span>
-                              <strong className="val-bal text-amber-300" title="Balance Gold Fine">{formatFineWeight(calculations.goldBalFine, 4)}g</strong>
+                              <strong className="val-bal text-amber-300" title="Combined Gold Fine (Old + Inward − Exchange)">{formatFineWeight(calculations.goldCombinedFine, 3)}g</strong>
                             </span>
                           </div>
                           <div className="equation-line">
@@ -5382,12 +5370,7 @@ export const PurchaseBillsPage: React.FC = () => {
                                 : 'Auto'}
                             </span>
                             <span className="val-preview font-mono">
-                              {formatFineWeight(
-                                isZeroItemBill
-                                  ? Number(suppliers.find((s) => s.id === supplierId)?.silver_balance_grams || 0)
-                                  : calculations.silverBalFine,
-                                3
-                              )}g
+                              {formatFineWeight(calculations.silverCombinedFine, 3)}g
                             </span>
                           </button>
                         </div>
@@ -5396,11 +5379,20 @@ export const PurchaseBillsPage: React.FC = () => {
                           <div className="equation-line">
                             <span className="eq-label text-muted">Fine Wt:</span>
                             <span className="eq-formula">
-                              <span className="val-sold" title="Fine Silver Inward">{formatFineWeight(calculations.silverFineWeight, 4)}g</span>
+                              {Math.abs(calculations.priorSupplierSilverFine) > 0.0005 && (
+                                <>
+                                  <span className="text-slate-300" title="Previous / Opening Supplier Silver Khata">
+                                    Old {calculations.priorSupplierSilverFine > 0 ? '+' : '−'}
+                                    {formatFineWeight(Math.abs(calculations.priorSupplierSilverFine), 3)}g
+                                  </span>
+                                  <span className="op">+</span>
+                                </>
+                              )}
+                              <span className="val-sold" title="Fine Silver Inward">{formatFineWeight(calculations.silverAdjustedFineWeight, 3)}g</span>
                               <span className="op">−</span>
-                              <span className="val-ret text-rose-300" title="Return Exchange Fine Silver">{formatFineWeight(calculations.silverExchangeFineWeight, 4)}g</span>
+                              <span className="val-ret text-rose-300" title="Return Exchange Fine Silver">{formatFineWeight(calculations.silverExchangeFineWeight, 3)}g</span>
                               <span className="op">=</span>
-                              <strong className="val-bal text-slate-200" title="Balance Silver Fine">{formatFineWeight(calculations.silverBalFine, 4)}g</strong>
+                              <strong className="val-bal text-slate-200" title="Combined Silver Fine (Old + Inward − Exchange)">{formatFineWeight(calculations.silverCombinedFine, 3)}g</strong>
                             </span>
                           </div>
                           <div className="equation-line">
@@ -6730,16 +6722,29 @@ export const PurchaseBillsPage: React.FC = () => {
                   {/* Supplier Khata Summary (Old Due + New Bill = Total - Paid = New Balance with Date) */}
                   {activePrintProfile.show_party_khata_summary && (() => {
                     const isFinePur = printBill.purchase_mode === 'FINE_TO_FINE';
-                    const goldEx = isFinePur ? Number(printBill.exchange_gold_fine || 0) : 0;
-                    const silverEx = isFinePur ? Number(printBill.exchange_silver_fine || 0) : 0;
+                    const gInPur = (printBill.items || [])
+                      .filter((it) => {
+                        const u = (it.metal_name || '').toUpperCase();
+                        return !u.includes('SILVER') && !u.includes('DIAMOND') && !u.includes('PLATINUM');
+                      })
+                      .reduce((s, it) => s + Number((it as any).billable_weight ?? it.fine_weight ?? 0), 0);
+                    const sInPur = (printBill.items || [])
+                      .filter((it) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+                      .reduce((s, it) => s + Number((it as any).billable_weight ?? it.fine_weight ?? 0), 0);
+                    const gExAll = Number(printBill.exchange_gold_fine || 0);
+                    const sExAll = Number(printBill.exchange_silver_fine || 0);
+                    const goldEx = isFinePur ? gExAll : 0;
+                    const silverEx = isFinePur ? sExAll : 0;
                     const goldPay = (printBill.payments || [])
                       .filter((p) => p.payment_mode === 'GOLD' && (isFinePur || Number(p.amount || 0) === 0))
                       .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
                     const silverPay = (printBill.payments || [])
                       .filter((p) => p.payment_mode === 'SILVER' && (isFinePur || Number(p.amount || 0) === 0))
                       .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
-                    const gCutPur = Number(printBill.gold_rate_cut_rate || 0) > 0 ? Number(printBill.gold_rate_cut_weight || 0) : 0;
-                    const sCutPur = Number(printBill.silver_rate_cut_rate || 0) > 0 ? Number(printBill.silver_rate_cut_weight || 0) : 0;
+                    const gCutRaw = Number(printBill.gold_rate_cut_rate || 0) > 0 ? Number(printBill.gold_rate_cut_weight || 0) : 0;
+                    const sCutRaw = Number(printBill.silver_rate_cut_rate || 0) > 0 ? Number(printBill.silver_rate_cut_weight || 0) : 0;
+                    const gCutPur = isFinePur ? gCutRaw : (Number(printBill.gold_rate_cut_rate || 0) > 0 ? gCutRaw - (gInPur - gExAll) : 0);
+                    const sCutPur = isFinePur ? sCutRaw : (Number(printBill.silver_rate_cut_rate || 0) > 0 ? sCutRaw - (sInPur - sExAll) : 0);
                     return (
                       <PartyKhataSummaryBox
                         partyType="SUPPLIER"
@@ -6777,9 +6782,8 @@ export const PurchaseBillsPage: React.FC = () => {
                       .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
                     const gCut = Number(printBill.gold_rate_cut_rate || 0) > 0 ? Number(printBill.gold_rate_cut_weight || 0) : 0;
                     const sCut = Number(printBill.silver_rate_cut_rate || 0) > 0 ? Number(printBill.silver_rate_cut_weight || 0) : 0;
-                    const isZeroPurPrint = (printBill.items || []).length === 0 && gEx <= 0.0005 && sEx <= 0.0005;
-                    const gBase = isZeroPurPrint ? Number(printBill.previous_gold_balance || 0) : gIn;
-                    const sBase = isZeroPurPrint ? Number(printBill.previous_silver_balance || 0) : sIn;
+                    const gBase = Number(printBill.previous_gold_balance || 0) + gIn;
+                    const sBase = Number(printBill.previous_silver_balance || 0) + sIn;
                     const gRem = gBase - gEx - gPaid - gCut;
                     const sRem = sBase - sEx - sPaid - sCut;
                     return (
@@ -6937,6 +6941,13 @@ export const PurchaseBillsPage: React.FC = () => {
           onClose={() => setActiveLessCalc(null)}
         />
       )}
+
+      {/* SUPPLIER DETAILS & KHATA POPUP MODAL */}
+      <SupplierDetailsModal
+        isOpen={showSupplierDetailsModal}
+        onClose={() => setShowSupplierDetailsModal(false)}
+        supplier={selectedSupplier || null}
+      />
     </div>
   );
 };

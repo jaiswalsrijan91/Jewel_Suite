@@ -1106,17 +1106,35 @@ export const InvoicesPage: React.FC = () => {
 
                     {/* Party Khata Summary (Old Due + New Bill = Total - Paid = New Balance with Date) */}
                     {activePrintProfile.show_party_khata_summary && (() => {
+                      const invItems = selectedInvoice.items || [];
                       const exItems = selectedInvoice.exchange?.items || [];
-                      const goldEx = isWholesaleModal
-                        ? exItems
-                            .filter((ex: any) => !(ex.metal_name || '').toUpperCase().includes('SILVER'))
-                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
-                        : 0;
-                      const silverEx = isWholesaleModal
-                        ? exItems
-                            .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
-                            .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0)
-                        : 0;
+                      const isGoldName = (n?: string) => {
+                        const u = (n || '').toUpperCase();
+                        return !u.includes('SILVER') && !u.includes('DIAMOND') && !u.includes('PLATINUM');
+                      };
+                      const gSaleF = invItems
+                        .filter((it: any) => isGoldName(it.metal_name))
+                        .reduce((s: number, it: any) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+                      const sSaleF = invItems
+                        .filter((it: any) => (it.metal_name || '').toUpperCase().includes('SILVER'))
+                        .reduce((s: number, it: any) => s + Number(it.billable_weight ?? it.fine_weight ?? 0), 0);
+                      const gExAll = exItems
+                        .filter((ex: any) => isGoldName(ex.metal_name))
+                        .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+                      const sExAll = exItems
+                        .filter((ex: any) => (ex.metal_name || '').toUpperCase().includes('SILVER'))
+                        .reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+                      const gCutRaw = Number(selectedInvoice.gold_rate_cut_rate || 0) > 0 ? Number(selectedInvoice.gold_rate_cut_weight || 0) : 0;
+                      const sCutRaw = Number(selectedInvoice.silver_rate_cut_rate || 0) > 0 ? Number(selectedInvoice.silver_rate_cut_weight || 0) : 0;
+
+                      const goldEx = isWholesaleModal ? gExAll : 0;
+                      const silverEx = isWholesaleModal ? sExAll : 0;
+                      const goldCutSettled = isWholesaleModal
+                        ? gCutRaw
+                        : (Number(selectedInvoice.gold_rate_cut_rate || 0) > 0 ? gCutRaw - (gSaleF - gExAll) : 0);
+                      const silverCutSettled = isWholesaleModal
+                        ? sCutRaw
+                        : (Number(selectedInvoice.silver_rate_cut_rate || 0) > 0 ? sCutRaw - (sSaleF - sExAll) : 0);
                       const goldPay = (selectedInvoice.payments || [])
                         .filter((p) => p.payment_mode === 'GOLD' && (isWholesaleModal || Number(p.amount || 0) === 0))
                         .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
@@ -1133,10 +1151,10 @@ export const InvoicesPage: React.FC = () => {
                           isCashRefundFlow={Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0) < 0}
                           previousGoldBalance={selectedInvoice.previous_gold_balance}
                           closingGoldBalance={selectedInvoice.closing_gold_balance}
-                          goldPaidOrExch={goldEx + goldPay}
+                          goldPaidOrExch={goldEx + goldPay + goldCutSettled}
                           previousSilverBalance={selectedInvoice.previous_silver_balance}
                           closingSilverBalance={selectedInvoice.closing_silver_balance}
-                          silverPaidOrExch={silverEx + silverPay}
+                          silverPaidOrExch={silverEx + silverPay + silverCutSettled}
                         />
                       );
                     })()}
@@ -1165,6 +1183,21 @@ export const InvoicesPage: React.FC = () => {
                       <div className="ledger-row font-bold text-slate-800 border-b pb-1 mb-1">
                         <span>WHOLESALE FINE-TO-FINE SETTLEMENT</span>
                       </div>
+                      {Math.abs(Number(selectedInvoice.previous_gold_balance || 0) + Number(selectedInvoice.previous_silver_balance || 0)) > 0.0005 && (
+                        <div className="ledger-row text-amber-900">
+                          <span>Old Metal Khata (Pichla):</span>
+                          <strong className="font-mono font-bold">
+                            {Number(selectedInvoice.previous_gold_balance || 0) + Number(selectedInvoice.previous_silver_balance || 0) > 0 ? '+' : '−'}
+                            {formatFineWeight(
+                              Math.abs(
+                                Number(selectedInvoice.previous_gold_balance || 0) +
+                                  Number(selectedInvoice.previous_silver_balance || 0)
+                              ),
+                              3
+                            )}g
+                          </strong>
+                        </div>
+                      )}
                       {(selectedInvoice.items || []).length > 0 && (
                         <div className="ledger-row highlight">
                           <span>Total Billable Fine Wt:</span>
@@ -1234,11 +1267,10 @@ export const InvoicesPage: React.FC = () => {
                         const silverCutRate = Number(selectedInvoice.silver_rate_cut_rate || 0);
                         const silverCutAmt = Number(selectedInvoice.silver_rate_cut_amount || 0);
                         const totalCutFine = (goldCutRate > 0 ? goldCutWt : 0) + (silverCutRate > 0 ? silverCutWt : 0);
-                        const isZeroItemWholesaleModal = (selectedInvoice.items || []).length === 0 && exchFine <= 0.0005;
-                        const priorFineForModal = isZeroItemWholesaleModal
-                          ? Number(selectedInvoice.previous_gold_balance || 0) + Number(selectedInvoice.previous_silver_balance || 0)
-                          : 0;
-                        const balFine = (isZeroItemWholesaleModal ? priorFineForModal : totalBillableFine) - exchFine - paidFine - totalCutFine;
+                        const priorFineForModal =
+                          Number(selectedInvoice.previous_gold_balance || 0) +
+                          Number(selectedInvoice.previous_silver_balance || 0);
+                        const balFine = priorFineForModal + totalBillableFine - exchFine - paidFine - totalCutFine;
                         const isSettled = Math.abs(balFine) <= 0.0005;
                         return (
                           <>

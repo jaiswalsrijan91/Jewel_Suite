@@ -232,7 +232,7 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
               <div className="metal-row">
                 <span className="metal-name">Silver:</span>
                 <span className={`metal-amt ${silverBalance > 0 ? 'text-rose' : silverBalance < 0 ? 'text-emerald' : ''}`}>
-                  {silverBalance > 0 ? `+${silverBalance.toFixed(2)}g (Due)` : silverBalance < 0 ? `${silverBalance.toFixed(2)}g (Dep)` : '0.00g'}
+                  {silverBalance > 0 ? `+${silverBalance.toFixed(3)}g (Due)` : silverBalance < 0 ? `${silverBalance.toFixed(3)}g (Dep)` : '0.000g'}
                 </span>
               </div>
             </div>
@@ -516,7 +516,7 @@ export const CustomerDetailsModal: React.FC<CustomerDetailsModalProps> = ({
                     <div className="detail-row">
                       <span className="detail-label">Silver Component:</span>
                       <span className="detail-value">
-                        {Number(customer.opening_silver_weight || 0).toFixed(2)}g ({customer.opening_silver_type === 'DEBIT' ? 'Baaki (Dr)' : 'Jama (Cr)'})
+                        {Number(customer.opening_silver_weight || 0).toFixed(3)}g ({customer.opening_silver_type === 'DEBIT' ? 'Baaki (Dr)' : 'Jama (Cr)'})
                         {customer.opening_silver_rate ? ` @ ₹${Number(customer.opening_silver_rate).toLocaleString('en-IN')}/g` : ''}
                       </span>
                     </div>
