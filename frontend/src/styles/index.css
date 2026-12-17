@@ -511,6 +511,777 @@ nav, aside, main, article,
   display: none !important;
 }
 
+/* ==========================================================================
+   QUICK FORMAT SWITCHER (Classic | Compact) IN PRINT MODAL TOOLBAR
+   ========================================================================== */
+.bill-format-quick-switch {
+  display: inline-flex;
+  align-items: center;
+  background: var(--bg-surface-elevated, #fbf8f1);
+  border: 1px solid var(--border-gold, rgba(184, 134, 11, 0.45));
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.bill-format-quick-switch .bf-switch-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted, #64748b);
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.bill-format-quick-switch .bf-switch-btn:hover:not(.active) {
+  color: var(--text-main, #0f172a);
+  background: rgba(184, 134, 11, 0.08);
+}
+
+.bill-format-quick-switch .bf-switch-btn.active {
+  background: var(--gold-gradient, linear-gradient(135deg, #dfb742 0%, #b8860b 100%));
+  color: #1a160f;
+  box-shadow: 0 1px 3px rgba(184, 134, 11, 0.28);
+}
+
+/* ==========================================================================
+   NEW COMPACT SIDE-BY-SIDE BILL FORMAT (.is-compact-bill-format)
+   100% additive — never modifies Classic / Standard format.
+   Places Shop Details (Hamara) and Customer/Supplier side-by-side and
+   compresses vertical spacing across tables, khata summary, signatures & terms.
+   ========================================================================== */
+.printable-tax-invoice.is-compact-bill-format {
+  padding: 0.65rem 0.85rem 0.9rem !important;
+  line-height: 1.22 !important;
+  font-size: 10.5px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-bill-header-block {
+  margin-bottom: 6px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-bill-top-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-doc-badge {
+  padding: 1px 6px;
+  border: 1px solid #0f172a;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-copy-badge {
+  padding: 1px 6px;
+  border: 1px solid #0f172a;
+  border-radius: 3px;
+  background: #fef3c7;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-bill-parties-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 8px !important;
+  align-items: stretch;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-party-col {
+  border: 1px solid #94a3b8;
+  border-radius: 5px;
+  background: #f8fafc;
+  padding: 5px 8px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  min-width: 0;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-shop-head-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-shop-logo {
+  max-height: 28px;
+  max-width: 78px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-shop-name {
+  font-size: 13px;
+  font-weight: 800;
+  color: #b45309;
+  letter-spacing: 0.3px;
+  line-height: 1.15;
+  text-transform: uppercase;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-shop-legal {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #475569;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-box-kicker {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #475569;
+  text-transform: uppercase;
+  line-height: 1.15;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-customer-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.18;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-party-code {
+  font-size: 9.5px;
+  color: #475569;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-subline {
+  font-size: 9.5px;
+  color: #1e293b;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-shop-bill-strip {
+  margin-top: 3px;
+  padding-top: 3px;
+  border-top: 1px dashed #cbd5e1;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-meta-kv-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  font-size: 9.5px;
+  line-height: 1.2;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-bill-no {
+  font-size: 11px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+.printable-tax-invoice.is-compact-bill-format .compact-status-pill {
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid #64748b;
+  background: #f1f5f9;
+  font-size: 8.5px;
+  font-weight: 800;
+}
+
+/* Compressed Tables & Inline Item + Metal Description */
+.printable-tax-invoice.is-compact-bill-format .print-table-wrapper,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-table-wrap {
+  margin-bottom: 5px !important;
+  border-radius: 4px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-items-table,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-table {
+  min-width: 100% !important;
+  font-size: 9.5px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-items-table th,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-table th {
+  padding: 2.5px 4px !important;
+  font-size: 8.8px !important;
+  line-height: 1.15 !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-items-table td,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-table td {
+  padding: 2px 4px !important;
+  font-size: 9.5px !important;
+  line-height: 1.18 !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-totals-row td {
+  padding: 3px 4px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-item-desc-main {
+  display: inline !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-item-metal-sub {
+  display: inline !important;
+  font-size: 8.5px !important;
+  margin-left: 4px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-item-metal-sub::before {
+  content: "• ";
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-item-huid-sub {
+  display: inline !important;
+  font-size: 8.5px !important;
+  margin-left: 5px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-exchange-section {
+  margin-bottom: 5px !important;
+  padding-top: 4px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .exchange-section-title {
+  margin-bottom: 2px !important;
+  font-size: 9.5px !important;
+}
+
+/* Compressed Side-by-Side Bottom Grid, Khata Box, Signatures & Footer */
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-bottom-grid {
+  display: grid !important;
+  grid-template-columns: 1.15fr 1fr !important;
+  gap: 8px !important;
+  margin-bottom: 4px !important;
+  padding-top: 2px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .invoice-meta-header {
+  font-size: 8.8px !important;
+  margin-bottom: 2px !important;
+  padding-bottom: 1px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-payment-row {
+  padding: 2px 5px !important;
+  font-size: 9.5px !important;
+  margin-bottom: 2px !important;
+  border-radius: 3px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-notes-box {
+  padding: 3px 6px !important;
+  font-size: 9px !important;
+  margin-top: 3px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .party-khata-summary-box {
+  margin-top: 4px !important;
+  margin-bottom: 3px !important;
+  padding: 4px 6px !important;
+  font-size: 9.5px !important;
+  line-height: 1.18 !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .print-ledger-box,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-summary-box {
+  padding: 5px 8px !important;
+  gap: 2px !important;
+  font-size: 9.5px !important;
+  border-radius: 5px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .ledger-row.highlight {
+  padding-top: 2px !important;
+  margin-top: 1px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .ledger-row.grand-total,
+.printable-tax-invoice.is-compact-bill-format .summary-line.grand-total-highlight {
+  font-size: 11px !important;
+  padding: 2.5px 0 !important;
+  margin: 2px 0 !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .ledger-row.balance {
+  font-size: 10px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-sign-grid,
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-signatures {
+  margin-top: 6px !important;
+  padding-top: 4px !important;
+  gap: 10px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .sign-box {
+  height: 24px !important;
+  padding-bottom: 2px !important;
+  font-size: 8.8px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-signatures .sig-line {
+  margin-top: 14px !important;
+}
+
+.printable-tax-invoice.is-compact-bill-format .tax-invoice-terms {
+  margin-top: 4px !important;
+  padding-top: 3px !important;
+  font-size: 8.5px !important;
+  line-height: 1.18 !important;
+}
+
+@media print {
+  body:not([data-print-size="THERMAL"]) .printable-tax-invoice.is-compact-bill-format .compact-bill-parties-grid {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 8px !important;
+  }
+  body:not([data-print-size="THERMAL"]) .printable-tax-invoice.is-compact-bill-format .tax-invoice-bottom-grid {
+    display: grid !important;
+    grid-template-columns: 1.15fr 1fr !important;
+    gap: 8px !important;
+  }
+  .printable-tax-invoice.is-compact-bill-format .compact-party-col {
+    border: 1px solid #000000 !important;
+    background: #ffffff !important;
+  }
+  body[data-print-size="THERMAL"] .printable-tax-invoice.is-compact-bill-format .compact-bill-parties-grid {
+    grid-template-columns: 1fr !important;
+    gap: 4px !important;
+  }
+}
+
+.jewel-pdf-print-clone .printable-tax-invoice.is-compact-bill-format .compact-party-col {
+  border: 1px solid #000000 !important;
+}
+
+/* ==========================================================================
+   NEW KHATA SLIP BILL FORMAT (.is-khata-slip-format)
+   Matches handwritten 3-Section Design:
+   1) Party Name / Contact No / Add (Left)  |  Invoice No / Dt / Pay Status (Right)
+   2) Bhav Cut + Dt with Time: Metal | Rate | Fine | Tunch | Amount
+   3) Payment Mode + Old / New / [BOLD BOX] Final: Gold (J/B) | Silver (J/B) | Cash (J/B)
+   ========================================================================== */
+.printable-tax-invoice.is-khata-slip-format {
+  padding: 0.7rem 0.9rem 0.95rem !important;
+  line-height: 1.25 !important;
+  font-size: 10.5px !important;
+  color: #0f172a !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-top-block {
+  margin-bottom: 6px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-badge-strip {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-doc-badge {
+  padding: 1.5px 6px;
+  border: 1px solid #0f172a;
+  border-radius: 3px;
+  background: #f8fafc;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-copy-badge {
+  padding: 1.5px 6px;
+  border: 1px solid #0f172a;
+  border-radius: 3px;
+  background: #fef3c7;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-banner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  padding-bottom: 5px;
+  border-bottom: 1.5px solid #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-logo {
+  max-height: 30px;
+  max-width: 85px;
+  object-fit: contain;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #b45309;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  line-height: 1.15;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-legal {
+  font-size: 9.5px;
+  color: #475569;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-shop-sub {
+  font-size: 9.5px;
+  color: #1e293b;
+  margin-top: 1px;
+}
+
+/* Section 1: Party (Left) & Invoice (Right) Side-by-Side */
+.printable-tax-invoice.is-khata-slip-format .ks-section-1-grid {
+  display: grid !important;
+  grid-template-columns: 1.2fr 1fr !important;
+  gap: 10px !important;
+  padding: 6px 8px;
+  border: 1px solid #0f172a;
+  border-radius: 4px;
+  background: #f8fafc;
+  margin-bottom: 6px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-party-left,
+.printable-tax-invoice.is-khata-slip-format .ks-invoice-right {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-invoice-right {
+  border-left: 1px dashed #94a3b8;
+  padding-left: 10px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-meta-line {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 10px;
+  line-height: 1.25;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-right-line {
+  justify-content: space-between;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-meta-lbl {
+  color: #475569;
+  font-weight: 700;
+  white-space: nowrap;
+  min-width: 72px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-party-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-invoice-no {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #b45309;
+}
+
+/* Compact Tables inside Khata Slip (when items or exchange exist) */
+.printable-tax-invoice.is-khata-slip-format .print-table-wrapper,
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-table-wrap {
+  margin-bottom: 6px !important;
+  border-radius: 4px !important;
+  border-color: #0f172a !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-items-table,
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-table {
+  min-width: 100% !important;
+  font-size: 9.5px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-items-table th,
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-table th {
+  padding: 2.5px 4px !important;
+  font-size: 8.8px !important;
+  line-height: 1.15 !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-items-table td,
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-table td {
+  padding: 2px 4px !important;
+  font-size: 9.5px !important;
+  line-height: 1.18 !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-item-desc-main {
+  display: inline !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-item-metal-sub {
+  display: inline !important;
+  font-size: 8.5px !important;
+  margin-left: 4px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-item-metal-sub::before {
+  content: "• ";
+}
+
+.printable-tax-invoice.is-khata-slip-format .print-item-huid-sub {
+  display: inline !important;
+  font-size: 8.5px !important;
+  margin-left: 5px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-exchange-section {
+  margin-bottom: 6px !important;
+  padding-top: 4px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .exchange-section-title {
+  margin-bottom: 2px !important;
+  font-size: 9.5px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bill-totals-strip {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px 14px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background: #fffdf5;
+  font-size: 10px;
+}
+
+/* Section 2 (Bhav Cut) & Section 3 (Payment Mode + Old/New/Final J/B Matrix) */
+.printable-tax-invoice.is-khata-slip-format .ks-section-box {
+  border: 1px solid #0f172a;
+  border-radius: 4px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  background: #ffffff;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-section-title {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #0f172a;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-section-dt {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table,
+.printable-tax-invoice.is-khata-slip-format .ks-khata-matrix-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table th,
+.printable-tax-invoice.is-khata-slip-format .ks-khata-matrix-table th {
+  padding: 3.5px 7px;
+  background: #f8fafc;
+  border-bottom: 1px solid #0f172a;
+  border-right: 1px solid #cbd5e1;
+  font-size: 9.2px;
+  font-weight: 800;
+  text-transform: uppercase;
+  color: #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table th:last-child,
+.printable-tax-invoice.is-khata-slip-format .ks-khata-matrix-table th:last-child {
+  border-right: none;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table td,
+.printable-tax-invoice.is-khata-slip-format .ks-khata-matrix-table td {
+  padding: 4px 7px;
+  border-bottom: 1px solid #e2e8f0;
+  border-right: 1px solid #e2e8f0;
+  vertical-align: middle;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table td:last-child,
+.printable-tax-invoice.is-khata-slip-format .ks-khata-matrix-table td:last-child {
+  border-right: none;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-bhav-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+/* Payment Mode Strip at top of Section 3 */
+.printable-tax-invoice.is-khata-slip-format .ks-payment-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 5px 8px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #0f172a;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-payment-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px 10px;
+  font-size: 10px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-pay-chip {
+  padding: 1.5px 7px;
+  border-radius: 3px;
+  border: 1px solid #94a3b8;
+  background: #ffffff;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-no-pay {
+  font-size: 9.5px;
+  font-style: italic;
+  color: #475569;
+}
+
+/* J/B Colors & Highlighted BOLD Final Row Box */
+.printable-tax-invoice.is-khata-slip-format .ks-val-baaki {
+  color: #b91c1c;
+  font-weight: 700;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-val-jama {
+  color: #047857;
+  font-weight: 700;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-val-nil {
+  color: #475569;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-jb-tag {
+  font-size: 8.8px;
+  font-weight: 800;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-cash-subbreakdown {
+  font-size: 8.3px;
+  color: #475569;
+  margin-top: 1px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-row-final-bold td {
+  border-top: 2px dashed #0f172a !important;
+  border-bottom: 2px solid #0f172a !important;
+  background: #fef9c3 !important;
+  padding: 6px 7px !important;
+  font-size: 11.2px !important;
+  font-weight: 900 !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-row-final-bold td * {
+  font-weight: 900 !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-notes-line {
+  font-size: 9.2px;
+  padding: 3px 7px;
+  border: 1px dashed #94a3b8;
+  border-radius: 3px;
+  margin-bottom: 5px;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-signatures-grid {
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 14px !important;
+  margin-top: 6px !important;
+  padding-top: 4px !important;
+}
+
+.printable-tax-invoice.is-khata-slip-format .ks-sign-box {
+  height: 26px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  border-bottom: 1px solid #64748b;
+  padding-bottom: 2px;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.printable-tax-invoice.is-khata-slip-format .tax-invoice-terms {
+  margin-top: 4px !important;
+  padding-top: 3px !important;
+  font-size: 8.5px !important;
+  line-height: 1.18 !important;
+}
+
+@media print {
+  body:not([data-print-size="THERMAL"]) .printable-tax-invoice.is-khata-slip-format .ks-section-1-grid {
+    display: grid !important;
+    grid-template-columns: 1.2fr 1fr !important;
+  }
+  .printable-tax-invoice.is-khata-slip-format .ks-section-1-grid,
+  .printable-tax-invoice.is-khata-slip-format .ks-section-box {
+    border-color: #000000 !important;
+  }
+  .printable-tax-invoice.is-khata-slip-format .ks-row-final-bold td {
+    border-top: 2px dashed #000000 !important;
+    border-bottom: 2px solid #000000 !important;
+    font-weight: 900 !important;
+  }
+  body[data-print-size="THERMAL"] .printable-tax-invoice.is-khata-slip-format .ks-section-1-grid {
+    grid-template-columns: 1fr !important;
+    gap: 4px !important;
+  }
+  body[data-print-size="THERMAL"] .printable-tax-invoice.is-khata-slip-format .ks-invoice-right {
+    border-left: none !important;
+    border-top: 1px dashed #000000 !important;
+    padding-left: 0 !important;
+    padding-top: 4px !important;
+  }
+}
+
 /* Custom Scrollbars for High-Density Tables */
 ::-webkit-scrollbar {
   width: 6px;

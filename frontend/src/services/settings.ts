@@ -5,6 +5,7 @@ import { Metal } from '../types';
 export type UserRole = 'ADMIN' | 'STAFF';
 export type TaxMode = 'INCLUSIVE' | 'EXCLUSIVE' | 'NO_TAX';
 export type PageSize = 'A4' | 'A5' | 'THERMAL';
+export type BillFormat = 'STANDARD' | 'COMPACT' | 'KHATA_SLIP';
 export type AMCStatus = 'ACTIVE' | 'EXPIRING_SOON' | 'EXPIRED' | 'GRACE_PERIOD' | 'SUSPENDED';
 
 export interface ColumnVisibilityProfile {
@@ -232,6 +233,7 @@ export interface PrintSettings {
   customer_copy: boolean;
   shop_copy: boolean;
   page_size: PageSize;
+  bill_format?: BillFormat;
 }
 
 export interface UserDetail {

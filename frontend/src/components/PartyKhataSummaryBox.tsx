@@ -118,6 +118,7 @@ export const PartyKhataSummaryBox: React.FC<PartyKhataSummaryBoxProps> = ({
 
   return (
     <div
+      className="party-khata-summary-box"
       style={{
         marginTop: '8px',
         marginBottom: '6px',

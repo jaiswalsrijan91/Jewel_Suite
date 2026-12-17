@@ -1,4 +1,4 @@
-import { BillPrintProfile, PageSize, PrintSettings } from '../services/settings';
+import { BillFormat, BillPrintProfile, PageSize, PrintSettings } from '../services/settings';
 
 export const DEFAULT_GST_PRINT_PROFILE: BillPrintProfile = {
   show_logo: true,
@@ -48,6 +48,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   customer_copy: true,
   shop_copy: true,
   page_size: 'A4',
+  bill_format: 'STANDARD',
 };
 
 export function normalizePrintSettings(raw?: Partial<PrintSettings> | null): PrintSettings {
@@ -58,9 +59,16 @@ export function normalizePrintSettings(raw?: Partial<PrintSettings> | null): Pri
       non_gst_profile: { ...DEFAULT_NON_GST_PRINT_PROFILE },
     };
   }
+  const normalizedFormat: BillFormat =
+    raw.bill_format === 'COMPACT'
+      ? 'COMPACT'
+      : raw.bill_format === 'KHATA_SLIP'
+        ? 'KHATA_SLIP'
+        : 'STANDARD';
   return {
     ...DEFAULT_PRINT_SETTINGS,
     ...raw,
+    bill_format: normalizedFormat,
     gst_profile: {
       ...DEFAULT_GST_PRINT_PROFILE,
       ...(raw.gst_profile || {}),

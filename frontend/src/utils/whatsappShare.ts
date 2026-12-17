@@ -221,7 +221,11 @@ export async function generateAndStageBillPdf(
   clone.style.height = 'auto';
   clone.style.maxHeight = 'none';
   clone.style.overflow = 'visible';
-  clone.style.padding = pageSize === 'THERMAL' ? '6px 4px' : '12px 14px';
+  const isCompactClone =
+    clone.classList.contains('is-compact-bill-format') ||
+    clone.classList.contains('is-khata-slip-format');
+  clone.style.padding =
+    pageSize === 'THERMAL' ? '6px 4px' : isCompactClone ? '6px 10px' : '12px 14px';
   clone.style.margin = '0';
   clone.style.boxShadow = 'none';
   clone.style.border = 'none';

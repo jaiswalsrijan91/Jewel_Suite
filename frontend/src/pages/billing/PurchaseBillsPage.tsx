@@ -3,8 +3,17 @@ import { useNavigate } from 'react-router-dom';
 import Decimal from 'decimal.js';
 import { purchaseApi } from '../../services/purchase';
 import { supplierApi, productApi, rateApi, customerApi } from '../../services/masters';
-import { settingsApi, ShopProfile, ShopReceivingAccount, ColumnVisibilityProfile, DEFAULT_COLUMN_VISIBILITY_PROFILE, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, resolveColumnProfile } from '../../services/settings';
-import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import { settingsApi, ShopProfile, ShopReceivingAccount, ColumnVisibilityProfile, DEFAULT_COLUMN_VISIBILITY_PROFILE, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, BillFormat, resolveColumnProfile } from '../../services/settings';
+import {
+  BillPrintHeader,
+  BillPrintFooter,
+  BillCompactSideBySideHeader,
+  BillFormatQuickSwitch,
+} from '../../components/BillPrintHeader';
+import {
+  KhataVoucherTopSection,
+  KhataVoucherBottomSection,
+} from '../../components/KhataVoucherBillLayout';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
 import { SupplierDetailsModal } from '../../components/SupplierDetailsModal';
 import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
@@ -1006,27 +1015,38 @@ export const PurchaseBillsPage: React.FC = () => {
     const info = findMetalAndPurity(metalType);
     const currentSup = suppliers.find((s) => s.id === supplierId);
     const currentSupplierName = currentSup ? currentSup.name : 'CASH SUPPLIER';
-    const newPay: PaymentRow = {
-      id: `pay-${Date.now()}-${payments.length + 1}`,
-      payment_mode: metalType,
-      amount: '',
-      reference_number: '',
-      payer_type: 'SELF',
-      payer_name: currentSupplierName,
-      payer_party_id: supplierId,
-      received_in: '',
-      metal_id: info.metalId,
-      metal_name: info.metalName,
-      purity_id: info.purityId,
-      purity_name: info.purityName,
-      tunch_percent: info.tunchPercent,
-      metal_weight: '',
-      fine_weight: '',
-      metal_rate: isFineToFine ? '' : (info.applicableRate > 0 ? info.applicableRate : ''),
-      rate_error: isFineToFine ? undefined : (info.applicableRate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined),
-      last_edited: 'weight',
-    };
-    setPayments((prev) => [...prev, newPay]);
+    const rate = info.applicableRate > 0 ? info.applicableRate : 0;
+
+    setPayments((prev) => {
+      const canAuto = !prev.some((other) => other.payment_mode === metalType && other.is_auto);
+      const autoTarget = canAuto
+        ? getPurchaseAutoMetalTarget(metalType, info.purityId, rate, 100, undefined, prev)
+        : { metalWeight: '', fineWeight: '', amount: '' };
+
+      const newPay: PaymentRow = {
+        id: `pay-${Date.now()}-${prev.length + 1}`,
+        payment_mode: metalType,
+        amount: autoTarget.amount,
+        reference_number: '',
+        payer_type: 'SELF',
+        payer_name: currentSupplierName,
+        payer_party_id: supplierId,
+        received_in: '',
+        metal_id: info.metalId,
+        metal_name: info.metalName,
+        purity_id: info.purityId,
+        purity_name: info.purityName,
+        tunch_percent: 100,
+        metal_weight: autoTarget.metalWeight,
+        fine_weight: autoTarget.fineWeight,
+        metal_rate: rate > 0 ? rate : '',
+        rate_error: rate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined,
+        last_edited: 'weight',
+        is_auto: canAuto,
+        auto_manual_override: false,
+      };
+      return [...prev, newPay];
+    });
   };
 
   const handleRemovePaymentRow = (id: string) => {
@@ -1062,26 +1082,32 @@ export const PurchaseBillsPage: React.FC = () => {
   const handleSetPaymentMode = (id: string, mode: 'CASH' | 'BANK' | 'GOLD' | 'SILVER' | 'CREDIT') => {
     if (mode === 'GOLD' || mode === 'SILVER') {
       const info = findMetalAndPurity(mode);
-      setPayments((prev) =>
-        prev.map((p) => {
+      setPayments((prev) => {
+        const canAuto = !prev.some((other) => other.id !== id && other.payment_mode === mode && other.is_auto);
+        return prev.map((p) => {
           if (p.id !== id) return p;
-          const tunch = info.tunchPercent || 99.9;
+          const tunch = 100;
           const rate = info.applicableRate;
           const baseRate = info.baseRate;
-          let weight = p.metal_weight;
-          let fine = p.fine_weight;
+          let weight: number | string | undefined = p.payment_mode === mode ? p.metal_weight : '';
+          let fine: number | string | undefined = p.payment_mode === mode ? p.fine_weight : '';
           let calculatedAmount: number | string = '';
 
-          if (weight && toDecimal(weight).gt(0)) {
+          if (canAuto) {
+            const autoTarget = getPurchaseAutoMetalTarget(mode, info.purityId, rate, tunch, id, prev);
+            weight = autoTarget.metalWeight;
+            fine = autoTarget.fineWeight;
+            calculatedAmount = autoTarget.amount;
+          } else if (weight && toDecimal(weight).gt(0)) {
             const w = toDecimal(weight);
             fine = w.times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
-            if (!isFineToFine && rate > 0) {
+            if (rate > 0) {
               calculatedAmount = w.times(rate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
             }
           } else if (fine && toDecimal(fine).gt(0)) {
             const fw = toDecimal(fine);
             weight = fw.times(100).dividedBy(tunch).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
-            if (!isFineToFine && baseRate > 0) {
+            if (baseRate > 0) {
               calculatedAmount = fw.times(baseRate).toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber();
             }
           }
@@ -1094,16 +1120,18 @@ export const PurchaseBillsPage: React.FC = () => {
             purity_id: info.purityId,
             purity_name: info.purityName,
             tunch_percent: tunch,
-            metal_rate: isFineToFine ? '' : (rate > 0 ? rate : ''),
+            metal_rate: rate > 0 ? rate : '',
             metal_weight: weight !== undefined ? weight : '',
             fine_weight: fine !== undefined ? fine : '',
-            amount: isFineToFine ? '' : calculatedAmount,
-            is_auto: isFineToFine ? false : p.is_auto,
-            rate_error: isFineToFine ? undefined : (rate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined),
+            amount: calculatedAmount,
+            is_auto: canAuto,
+            auto_manual_override: false,
+            last_edited: 'weight',
+            rate_error: rate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined,
             received_in: '',
           };
-        })
-      );
+        });
+      });
     } else {
       setPayments((prev) =>
         prev.map((p) => {
@@ -1111,6 +1139,8 @@ export const PurchaseBillsPage: React.FC = () => {
           return {
             ...p,
             payment_mode: mode,
+            is_auto: false,
+            auto_manual_override: false,
             metal_id: undefined,
             metal_name: undefined,
             purity_id: undefined,
@@ -6426,6 +6456,13 @@ export const PurchaseBillsPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex items-center gap-2">
+                <BillFormatQuickSwitch
+                  value={printSettings.bill_format}
+                  onChange={(nextFmt: BillFormat) => {
+                    setPrintSettings((prev) => ({ ...prev, bill_format: nextFmt }));
+                    settingsApi.updatePrinting({ bill_format: nextFmt }).catch(() => {});
+                  }}
+                />
                 <ExportButtons
                   onExportPdf={() =>
                     printCurrentBillAsPdf(printBill.purchase_number || 'Purchase_Bill', printSettings.page_size)
@@ -6474,98 +6511,165 @@ export const PurchaseBillsPage: React.FC = () => {
               </div>
             </div>
 
-            {printCopies.map((copy, copyIdx) => (
+            {printCopies.map((copy, copyIdx) => {
+            const isCompactBill = printSettings.bill_format === 'COMPACT';
+            const isKhataSlip = printSettings.bill_format === 'KHATA_SLIP';
+            const matchedPrintSupplier = suppliers.find((s) => s.id === printBill.supplier_id);
+            const resolvedSupplierAddress =
+              [matchedPrintSupplier?.address, matchedPrintSupplier?.city, matchedPrintSupplier?.state]
+                .filter(Boolean)
+                .join(', ') || 'Direct Bullion / Wholesale Supplier';
+            const purchasePayStatusNode = (() => {
+              const netPay = Number(printBill.net_payable ?? printBill.grand_total ?? 0);
+              const amtPaid = Number(printBill.amount_paid || 0);
+              if (Number(printBill.balance_amount || 0) <= 0 && (netPay > 0 || amtPaid > 0 || printBill.status === 'FINALIZED')) {
+                return <span className="text-emerald-700">● PAID / SETTLED</span>;
+              }
+              if (amtPaid > 0) {
+                return <span className="text-amber-700">● PARTIALLY PAID</span>;
+              }
+              return <span className="text-rose-700">● UNPAID / ON KHATA</span>;
+            })();
+            return (
             <div
               key={copy.key}
-              className={`printable-tax-invoice${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
+              className={`printable-tax-invoice${isCompactBill ? ' is-compact-bill-format' : ''}${isKhataSlip ? ' is-khata-slip-format' : ''}${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
             >
-              {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
-              <BillPrintHeader
-                shopProfile={shopProfile}
-                printSettings={printSettings}
-                isGstBill={isGstPurchase}
-                copyLabel={copy.label}
-                documentBadge={docBadge}
-              />
+              {isKhataSlip ? (
+                <KhataVoucherTopSection
+                  shopProfile={shopProfile}
+                  printSettings={printSettings}
+                  isGstBill={isGstPurchase}
+                  copyLabel={copy.label}
+                  documentBadge={docBadge}
+                  partyName={printBill.supplier_name || 'Bullion Supplier'}
+                  partyCode={printBill.supplier_code || undefined}
+                  partyPhone={printBill.supplier_phone || 'N/A'}
+                  partyAddress={resolvedSupplierAddress}
+                  partyGstin={printBill.supplier_gstin || undefined}
+                  billNumberLabel="Voucher No"
+                  billNumber={printBill.purchase_number}
+                  billDateLabel="Voucher Dt"
+                  billDate={printBill.purchase_date}
+                  billStatus={printBill.status}
+                  paymentStatusNode={purchasePayStatusNode}
+                  extraMetaLabel={printBill.supplier_invoice_number ? 'Sup Bill' : undefined}
+                  extraMetaValue={printBill.supplier_invoice_number || undefined}
+                />
+              ) : isCompactBill ? (
+                <BillCompactSideBySideHeader
+                  shopProfile={shopProfile}
+                  printSettings={printSettings}
+                  isGstBill={isGstPurchase}
+                  copyLabel={copy.label}
+                  documentBadge={docBadge}
+                  partyHeading="PURCHASE FROM (SUPPLIER)"
+                  partyName={printBill.supplier_name || 'Bullion Supplier'}
+                  partyCode={printBill.supplier_code || undefined}
+                  partyPhone={printBill.supplier_phone || 'N/A'}
+                  partyAddress={resolvedSupplierAddress}
+                  partyGstin={printBill.supplier_gstin || undefined}
+                  billHeading="PURCHASE VOUCHER DETAILS"
+                  billNumber={printBill.purchase_number}
+                  billDate={printBill.purchase_date}
+                  billStatus={printBill.status}
+                  extraMetaLabel={printBill.supplier_invoice_number ? 'Sup Bill' : 'Mode'}
+                  extraMetaValue={
+                    printBill.supplier_invoice_number ||
+                    (printBill.purchase_mode === 'FINE_TO_FINE' ? 'FINE-TO-FINE' : 'RATE')
+                  }
+                />
+              ) : (
+                <>
+                  {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
+                  <BillPrintHeader
+                    shopProfile={shopProfile}
+                    printSettings={printSettings}
+                    isGstBill={isGstPurchase}
+                    copyLabel={copy.label}
+                    documentBadge={docBadge}
+                  />
 
-              {/* Metadata Grid */}
-              <div
-                className="tax-invoice-meta-grid"
-                style={!showSupplierCard ? { gridTemplateColumns: '1fr' } : undefined}
-              >
-                {/* Left: Supplier Info */}
-                {showSupplierCard && (
-                <div className="invoice-meta-card">
-                  <div className="invoice-meta-header">PURCHASE FROM (SUPPLIER DETAILS)</div>
-                  {activePrintProfile.show_customer_name && (
-                    <div className="meta-customer-name">
-                      {printBill.supplier_name || 'Bullion Supplier'}
+                  {/* Metadata Grid */}
+                  <div
+                    className="tax-invoice-meta-grid"
+                    style={!showSupplierCard ? { gridTemplateColumns: '1fr' } : undefined}
+                  >
+                    {/* Left: Supplier Info */}
+                    {showSupplierCard && (
+                    <div className="invoice-meta-card">
+                      <div className="invoice-meta-header">PURCHASE FROM (SUPPLIER DETAILS)</div>
+                      {activePrintProfile.show_customer_name && (
+                        <div className="meta-customer-name">
+                          {printBill.supplier_name || 'Bullion Supplier'}
+                        </div>
+                      )}
+                      {activePrintProfile.show_customer_name && (
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Supplier Code:</span>
+                          <span className="meta-info-val font-mono">
+                            {printBill.supplier_code || 'N/A'}
+                          </span>
+                        </div>
+                      )}
+                      {activePrintProfile.show_customer_phone && (
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Contact / Phone:</span>
+                          <span className="meta-info-val font-mono">
+                            {printBill.supplier_phone || 'N/A'}
+                          </span>
+                        </div>
+                      )}
+                      {activePrintProfile.show_gstin && printBill.supplier_gstin && (
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">GSTIN:</span>
+                          <span className="meta-info-val font-mono font-bold text-gold">
+                            {printBill.supplier_gstin}
+                          </span>
+                        </div>
+                      )}
                     </div>
-                  )}
-                  {activePrintProfile.show_customer_name && (
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Supplier Code:</span>
-                      <span className="meta-info-val font-mono">
-                        {printBill.supplier_code || 'N/A'}
-                      </span>
-                    </div>
-                  )}
-                  {activePrintProfile.show_customer_phone && (
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Contact / Phone:</span>
-                      <span className="meta-info-val font-mono">
-                        {printBill.supplier_phone || 'N/A'}
-                      </span>
-                    </div>
-                  )}
-                  {activePrintProfile.show_gstin && printBill.supplier_gstin && (
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">GSTIN:</span>
-                      <span className="meta-info-val font-mono font-bold text-gold">
-                        {printBill.supplier_gstin}
-                      </span>
-                    </div>
-                  )}
-                </div>
-                )}
+                    )}
 
-                {/* Right: Voucher Info */}
-                <div className="invoice-meta-card">
-                  <div className="invoice-meta-header">PURCHASE VOUCHER DETAILS</div>
-                  <div className="meta-info-row">
-                    <span className="meta-info-label">Purchase Number:</span>
-                    <span className="invoice-number-highlight">
-                      {printBill.purchase_number}
-                    </span>
-                  </div>
-                  <div className="meta-info-row">
-                    <span className="meta-info-label">Inward Date:</span>
-                    <span className="meta-info-val font-mono">
-                      {printBill.purchase_date}
-                    </span>
-                  </div>
-                  {printBill.supplier_invoice_number && (
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Supplier Bill #:</span>
-                      <span className="meta-info-val font-mono font-bold">
-                        {printBill.supplier_invoice_number}
-                      </span>
+                    {/* Right: Voucher Info */}
+                    <div className="invoice-meta-card">
+                      <div className="invoice-meta-header">PURCHASE VOUCHER DETAILS</div>
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Purchase Number:</span>
+                        <span className="invoice-number-highlight">
+                          {printBill.purchase_number}
+                        </span>
+                      </div>
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Inward Date:</span>
+                        <span className="meta-info-val font-mono">
+                          {printBill.purchase_date}
+                        </span>
+                      </div>
+                      {printBill.supplier_invoice_number && (
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Supplier Bill #:</span>
+                          <span className="meta-info-val font-mono font-bold">
+                            {printBill.supplier_invoice_number}
+                          </span>
+                        </div>
+                      )}
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Purchase Mode:</span>
+                        <span className="meta-info-val font-bold">
+                          {printBill.purchase_mode === 'FINE_TO_FINE' ? '⚖️ FINE-TO-FINE (METAL KHATA)' : '₹ RATE PURCHASE (BHAAV)'}
+                        </span>
+                      </div>
+                      <div className="meta-info-row">
+                        <span className="meta-info-label">Status:</span>
+                        <span className="meta-info-val font-bold">
+                          {printBill.status}
+                        </span>
+                      </div>
                     </div>
-                  )}
-                  <div className="meta-info-row">
-                    <span className="meta-info-label">Purchase Mode:</span>
-                    <span className="meta-info-val font-bold">
-                      {printBill.purchase_mode === 'FINE_TO_FINE' ? '⚖️ FINE-TO-FINE (METAL KHATA)' : '₹ RATE PURCHASE (BHAAV)'}
-                    </span>
                   </div>
-                  <div className="meta-info-row">
-                    <span className="meta-info-label">Status:</span>
-                    <span className="meta-info-val font-bold">
-                      {printBill.status}
-                    </span>
-                  </div>
-                </div>
-              </div>
+                </>
+              )}
 
               {/* Items Table (hidden on standalone 0-item Bhav Cut / Payment vouchers) */}
               {(printBill.items || []).length > 0 && (
@@ -6689,6 +6793,45 @@ export const PurchaseBillsPage: React.FC = () => {
               </div>
               )}
 
+              {isKhataSlip ? (
+                <KhataVoucherBottomSection
+                  partyType="SUPPLIER"
+                  partyName={printBill.supplier_name || 'Bullion Supplier'}
+                  shopProfile={shopProfile}
+                  printSettings={printSettings}
+                  isGstBill={isGstPurchase}
+                  isFineToFineMode={printBill.purchase_mode === 'FINE_TO_FINE'}
+                  billDate={printBill.purchase_date}
+                  createdAt={printBill.created_at}
+                  goldRateCutWeight={printBill.gold_rate_cut_weight}
+                  goldRateCutRate={printBill.gold_rate_cut_rate}
+                  goldRateCutAmount={printBill.gold_rate_cut_amount}
+                  silverRateCutWeight={printBill.silver_rate_cut_weight}
+                  silverRateCutRate={printBill.silver_rate_cut_rate}
+                  silverRateCutAmount={printBill.silver_rate_cut_amount}
+                  taxableAmount={printBill.taxable_amount}
+                  gstRate={printBill.gst_rate}
+                  gstAmount={printBill.gst_amount}
+                  discountAmount={printBill.discount_amount}
+                  exchangeAmount={printBill.exchange_amount}
+                  exchangeGoldFine={printBill.exchange_gold_fine}
+                  exchangeSilverFine={printBill.exchange_silver_fine}
+                  roundOff={printBill.round_off}
+                  netPayable={Number(printBill.net_payable ?? printBill.grand_total ?? 0)}
+                  amountPaid={printBill.amount_paid}
+                  isCashRefundFlow={printBill.purchase_mode !== 'FINE_TO_FINE' && Number(printBill.net_payable ?? printBill.grand_total ?? 0) < 0}
+                  payments={printBill.payments}
+                  previousBalance={printBill.previous_balance}
+                  closingBalance={printBill.closing_balance}
+                  previousGoldBalance={printBill.previous_gold_balance}
+                  closingGoldBalance={printBill.closing_gold_balance}
+                  previousSilverBalance={printBill.previous_silver_balance}
+                  closingSilverBalance={printBill.closing_silver_balance}
+                  notes={printBill.notes}
+                  leftSignatureLabel="Received & Weighed By"
+                />
+              ) : (
+                <>
               {/* Totals & Settlement */}
               <div className="tax-invoice-bottom-grid">
                 <div className="tax-invoice-payments-box">
@@ -6922,8 +7065,11 @@ export const PurchaseBillsPage: React.FC = () => {
 
               {/* Dynamic Footer Note & Terms from Print Settings */}
               <BillPrintFooter printSettings={printSettings} isGstBill={isGstPurchase} />
+                </>
+              )}
             </div>
-            ))}
+            );
+            })}
           </div>
         </div>
         );

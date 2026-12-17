@@ -24,6 +24,7 @@ import {
   AboutSystemInfo,
   TaxMode,
   PageSize,
+  BillFormat,
   DocumentType,
   InvoiceColumnSettings,
   ColumnVisibilityProfile,
@@ -601,6 +602,9 @@ export class SettingsService {
       customer_copy: settingRepository.getBoolean('print.customer_copy', true),
       shop_copy: settingRepository.getBoolean('print.shop_copy', true),
       page_size: (settingRepository.get('print.page_size') || 'A4') as PageSize,
+      bill_format: (['COMPACT', 'KHATA_SLIP'].includes(settingRepository.get('print.bill_format') || '')
+        ? settingRepository.get('print.bill_format')
+        : 'STANDARD') as BillFormat,
     };
   }
 
@@ -641,6 +645,12 @@ export class SettingsService {
         throw new BadRequestError('Invalid page size. Allowed: A4, A5, THERMAL', 'VALIDATION_ERROR');
       }
       settingRepository.set('print.page_size', data.page_size);
+    }
+    if (data.bill_format !== undefined) {
+      if (!['STANDARD', 'COMPACT', 'KHATA_SLIP'].includes(data.bill_format)) {
+        throw new BadRequestError('Invalid bill format. Allowed: STANDARD, COMPACT, KHATA_SLIP', 'VALIDATION_ERROR');
+      }
+      settingRepository.set('print.bill_format', data.bill_format);
     }
 
     auditRepository.log({

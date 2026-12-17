@@ -2541,7 +2541,20 @@ export const SettingsPage: React.FC = () => {
               </div>
 
               <form onSubmit={handleSavePrinting} className="settings-form">
-                <div className="form-grid-3">
+                <div className="form-grid-4">
+                  <div className="form-group">
+                    <label>Bill Format / Layout</label>
+                    <select
+                      className="form-control"
+                      value={printing.bill_format || 'STANDARD'}
+                      onChange={(e) => setPrinting({ ...printing, bill_format: e.target.value as any })}
+                    >
+                      <option value="STANDARD">Standard / Classic (Shop Top, Customer Below)</option>
+                      <option value="COMPACT">Compact Side-by-Side (Compressed — Shop &amp; Customer Side-by-Side)</option>
+                      <option value="KHATA_SLIP">Khata Slip (Party + Bhav Cut + Old/New/Final J/B Matrix)</option>
+                    </select>
+                  </div>
+
                   <div className="form-group">
                     <label>Paper Size</label>
                     <select

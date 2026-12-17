@@ -15,8 +15,18 @@ import {
   ModuleSettings,
   DEFAULT_MODULE_SETTINGS,
   PrintSettings,
+  BillFormat,
 } from '../../services/settings';
-import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import {
+  BillPrintHeader,
+  BillPrintFooter,
+  BillCompactSideBySideHeader,
+  BillFormatQuickSwitch,
+} from '../../components/BillPrintHeader';
+import {
+  KhataVoucherTopSection,
+  KhataVoucherBottomSection,
+} from '../../components/KhataVoucherBillLayout';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
 import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
 import { buildSalesInvoiceWhatsAppText } from '../../utils/whatsappShare';
@@ -1601,35 +1611,43 @@ export const CreateInvoicePage: React.FC = () => {
     setPayments((prev) => [...prev, newPay]);
   };
 
-  // Helper to add metal payment row (Gold or Silver) with dashboard rate auto-applied & default 100% Tunch
+  // Helper to add metal payment row (Gold or Silver) with dashboard rate auto-applied, 100% Tunch & Auto: Bhav Cut ON by default
   const handleAddMetalPaymentRow = (metalType: 'GOLD' | 'SILVER') => {
     const info = findMetalAndPurity(metalType);
     const currentCust = customers.find((c) => c.id === customerId);
     const currentCustomerName = currentCust ? currentCust.name : 'CASH CUSTOMER';
     const rate = info.applicableRate > 0 ? info.applicableRate : 0;
 
-    const newPay: PaymentRow = {
-      id: `pay-${Date.now()}-${payments.length + 1}`,
-      payment_mode: metalType,
-      amount: '',
-      reference_number: '',
-      payer_type: 'CUSTOMER',
-      payer_name: currentCustomerName,
-      payer_party_id: customerId,
-      received_in: '',
-      metal_id: info.metalId,
-      metal_name: info.metalName,
-      purity_id: info.purityId,
-      purity_name: info.purityName,
-      tunch_percent: 100,
-      metal_weight: '',
-      fine_weight: '',
-      metal_rate: rate > 0 ? rate : '',
-      rate_error: rate <= 0 ? 'Today\'s benchmark rate not set in dashboard' : undefined,
-      last_edited: 'weight',
-      is_auto: false,
-    };
-    setPayments((prev) => [...prev, newPay]);
+    setPayments((prev) => {
+      const canAuto = !prev.some((other) => other.payment_mode === metalType && other.is_auto);
+      const autoTarget = canAuto
+        ? getAutoMetalTarget(metalType, info.purityId, rate, 100, undefined, prev)
+        : { metalWeight: '', fineWeight: '', amount: '' };
+
+      const newPay: PaymentRow = {
+        id: `pay-${Date.now()}-${prev.length + 1}`,
+        payment_mode: metalType,
+        amount: autoTarget.amount,
+        reference_number: '',
+        payer_type: 'CUSTOMER',
+        payer_name: currentCustomerName,
+        payer_party_id: customerId,
+        received_in: '',
+        metal_id: info.metalId,
+        metal_name: info.metalName,
+        purity_id: info.purityId,
+        purity_name: info.purityName,
+        tunch_percent: 100,
+        metal_weight: autoTarget.metalWeight,
+        fine_weight: autoTarget.fineWeight,
+        metal_rate: rate > 0 ? rate : '',
+        rate_error: rate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined,
+        last_edited: 'weight',
+        is_auto: canAuto,
+        auto_manual_override: false,
+      };
+      return [...prev, newPay];
+    });
   };
 
   const handleRemovePaymentRow = (id: string) => {
@@ -1663,21 +1681,27 @@ export const CreateInvoicePage: React.FC = () => {
     }
   };
 
-  // Switch Mode: Cash / Bank / Gold / Silver / Credit
+  // Switch Mode: Cash / Bank / Gold / Silver / Credit (Gold & Silver enable Auto: Bhav Cut by default)
   const handleSetPaymentMode = (id: string, mode: 'CASH' | 'BANK' | 'GOLD' | 'SILVER' | 'CREDIT') => {
     if (mode === 'GOLD' || mode === 'SILVER') {
-      const isGold = mode === 'GOLD';
       const info = findMetalAndPurity(mode);
-      setPayments((prev) =>
-        prev.map((p) => {
+      setPayments((prev) => {
+        const canAuto = !prev.some((other) => other.id !== id && other.payment_mode === mode && other.is_auto);
+        return prev.map((p) => {
           if (p.id !== id) return p;
-          const tunch = toDecimal(info.tunchPercent || (isGold ? 91.6 : 99.9));
+          const tunchNum = 100;
+          const tunch = toDecimal(tunchNum);
           const rate = info.applicableRate;
-          let weight = p.metal_weight;
-          let fine = p.fine_weight;
-          let calculatedAmount: number | string = p.amount;
+          let weight: number | string | undefined = p.payment_mode === mode ? p.metal_weight : '';
+          let fine: number | string | undefined = p.payment_mode === mode ? p.fine_weight : '';
+          let calculatedAmount: number | string = p.payment_mode === mode ? p.amount : '';
 
-          if (weight && !toDecimal(weight).isZero()) {
+          if (canAuto) {
+            const autoTarget = getAutoMetalTarget(mode, info.purityId, rate, tunchNum, id, prev);
+            weight = autoTarget.metalWeight;
+            fine = autoTarget.fineWeight;
+            calculatedAmount = autoTarget.amount;
+          } else if (weight && !toDecimal(weight).isZero()) {
             const w = toDecimal(weight);
             fine = w.times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
             if (rate > 0) {
@@ -1687,11 +1711,6 @@ export const CreateInvoicePage: React.FC = () => {
             const w = toDecimal(calculatedAmount).dividedBy(rate).toDecimalPlaces(3, Decimal.ROUND_HALF_UP);
             weight = w.toNumber();
             fine = w.times(tunch).dividedBy(100).toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber();
-          } else {
-            const autoTarget = getAutoMetalTarget(mode, info.purityId, rate, info.tunchPercent, id, prev);
-            weight = autoTarget.metalWeight;
-            fine = autoTarget.fineWeight;
-            calculatedAmount = autoTarget.amount;
           }
 
           return {
@@ -1701,16 +1720,19 @@ export const CreateInvoicePage: React.FC = () => {
             metal_name: info.metalName,
             purity_id: info.purityId,
             purity_name: info.purityName,
-            tunch_percent: tunch.toNumber(),
+            tunch_percent: tunchNum,
             metal_rate: rate > 0 ? rate : '',
             metal_weight: weight !== undefined ? weight : '',
             fine_weight: fine !== undefined ? fine : '',
             amount: calculatedAmount,
-            rate_error: rate <= 0 ? 'Today\'s benchmark rate not set in dashboard' : undefined,
+            is_auto: canAuto,
+            auto_manual_override: false,
+            last_edited: 'weight',
+            rate_error: rate <= 0 ? "Today's benchmark rate not set in dashboard" : undefined,
             received_in: '',
           };
-        })
-      );
+        });
+      });
     } else {
       setPayments((prev) =>
         prev.map((p) => {
@@ -1718,6 +1740,8 @@ export const CreateInvoicePage: React.FC = () => {
           return {
             ...p,
             payment_mode: mode,
+            is_auto: false,
+            auto_manual_override: false,
             metal_id: undefined,
             metal_name: undefined,
             purity_id: undefined,
@@ -7131,6 +7155,13 @@ export const CreateInvoicePage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <BillFormatQuickSwitch
+                    value={printSettings.bill_format}
+                    onChange={(nextFmt: BillFormat) => {
+                      setPrintSettings((prev) => ({ ...prev, bill_format: nextFmt }));
+                      settingsApi.updatePrinting({ bill_format: nextFmt }).catch(() => {});
+                    }}
+                  />
                   <ExportButtons
                     onExportPdf={() =>
                       printCurrentBillAsPdf(createdInvoice.invoice_number || 'Invoice', printSettings.page_size)
@@ -7178,110 +7209,161 @@ export const CreateInvoicePage: React.FC = () => {
                 </div>
               </div>
 
-              {printCopies.map((copy, copyIdx) => (
+              {printCopies.map((copy, copyIdx) => {
+                const isCompactBill = printSettings.bill_format === 'COMPACT';
+                const isKhataSlip = printSettings.bill_format === 'KHATA_SLIP';
+                const createdPayStatusNode = (() => {
+                  const netPay = Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0);
+                  const amtPaid = Number(createdInvoice.amount_paid || 0);
+                  if (netPay < 0) {
+                    const remRefund = Math.max(0, Math.abs(netPay) - amtPaid);
+                    if (remRefund <= 0.01) return <span className="text-emerald-700">● REFUNDED IN FULL</span>;
+                    if (amtPaid > 0) return <span className="text-amber-700">● PARTIALLY REFUNDED</span>;
+                    return <span className="text-sky-700">● REFUND PAYABLE (SHOP OWES)</span>;
+                  }
+                  if (Number(createdInvoice.balance_amount || 0) <= 0) {
+                    return <span className="text-emerald-700">● PAID IN FULL</span>;
+                  }
+                  if (amtPaid > 0) {
+                    return <span className="text-amber-700">● PARTIALLY PAID</span>;
+                  }
+                  return <span className="text-rose-700">● UNPAID / BALANCE DUE</span>;
+                })();
+
+                return (
                 <div
                   key={copy.key}
-                  className={`printable-tax-invoice${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
+                  className={`printable-tax-invoice${isCompactBill ? ' is-compact-bill-format' : ''}${isKhataSlip ? ' is-khata-slip-format' : ''}${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
                 >
-                  {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
-                  <BillPrintHeader
-                    shopProfile={shopProfile}
-                    printSettings={printSettings}
-                    isGstBill={isGstCreatedBill}
-                    copyLabel={copy.label}
-                    documentBadge={docBadge}
-                  />
+                  {isKhataSlip ? (
+                    <KhataVoucherTopSection
+                      shopProfile={shopProfile}
+                      printSettings={printSettings}
+                      isGstBill={isGstCreatedBill}
+                      copyLabel={copy.label}
+                      documentBadge={docBadge}
+                      partyName={createdInvoice.customer_name || 'CASH CUSTOMER'}
+                      partyPhone={createdInvoice.customer_phone || 'Counter Cash Sale'}
+                      partyAddress={createdInvoice.customer_address || 'Counter Sale / In-Store'}
+                      placeOfSupply={`${shopProfile?.state || 'Maharashtra'} (State Code: 27)`}
+                      billNumberLabel="Invoice No"
+                      billNumber={createdInvoice.invoice_number}
+                      billDateLabel="Invoice Dt"
+                      billDate={createdInvoice.invoice_date}
+                      billStatus={createdInvoice.status}
+                      paymentStatusNode={createdPayStatusNode}
+                    />
+                  ) : isCompactBill ? (
+                    <BillCompactSideBySideHeader
+                      shopProfile={shopProfile}
+                      printSettings={printSettings}
+                      isGstBill={isGstCreatedBill}
+                      copyLabel={copy.label}
+                      documentBadge={docBadge}
+                      partyHeading="BILLED TO (CUSTOMER)"
+                      partyName={createdInvoice.customer_name || 'CASH CUSTOMER'}
+                      partyPhone={createdInvoice.customer_phone || 'Counter Cash Sale'}
+                      partyAddress={createdInvoice.customer_address || 'Counter Sale / In-Store'}
+                      placeOfSupply={`${shopProfile?.state || 'Maharashtra'} (State Code: 27)`}
+                      billHeading={
+                        isWholesaleCreatedBill
+                          ? 'WHOLESALE MEMO DETAILS'
+                          : isGstCreatedBill
+                            ? 'TAX INVOICE DETAILS'
+                            : 'BILL DETAILS'
+                      }
+                      billNumber={createdInvoice.invoice_number}
+                      billDate={createdInvoice.invoice_date}
+                      billStatus={createdInvoice.status}
+                      paymentStatusNode={createdPayStatusNode}
+                    />
+                  ) : (
+                    <>
+                      {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
+                      <BillPrintHeader
+                        shopProfile={shopProfile}
+                        printSettings={printSettings}
+                        isGstBill={isGstCreatedBill}
+                        copyLabel={copy.label}
+                        documentBadge={docBadge}
+                      />
 
-                  {/* Metadata Grid (Customer & Invoice Info) */}
-                  <div
-                    className="tax-invoice-meta-grid"
-                    style={!showCustomerCard ? { gridTemplateColumns: '1fr' } : undefined}
-                  >
-                    {/* Left: Customer Info */}
-                    {showCustomerCard && (
-                      <div className="invoice-meta-card">
-                        <div className="invoice-meta-header">BILLED TO (CUSTOMER DETAILS)</div>
-                        {activePrintProfile.show_customer_name && (
-                          <div className="meta-customer-name">
-                            {createdInvoice.customer_name || 'CASH CUSTOMER'}
+                      {/* Metadata Grid (Customer & Invoice Info) */}
+                      <div
+                        className="tax-invoice-meta-grid"
+                        style={!showCustomerCard ? { gridTemplateColumns: '1fr' } : undefined}
+                      >
+                        {/* Left: Customer Info */}
+                        {showCustomerCard && (
+                          <div className="invoice-meta-card">
+                            <div className="invoice-meta-header">BILLED TO (CUSTOMER DETAILS)</div>
+                            {activePrintProfile.show_customer_name && (
+                              <div className="meta-customer-name">
+                                {createdInvoice.customer_name || 'CASH CUSTOMER'}
+                              </div>
+                            )}
+                            {activePrintProfile.show_customer_phone && (
+                              <div className="meta-info-row">
+                                <span className="meta-info-label">Contact / Phone:</span>
+                                <span className="meta-info-val font-mono">
+                                  {createdInvoice.customer_phone || 'Counter Cash Sale'}
+                                </span>
+                              </div>
+                            )}
+                            {activePrintProfile.show_customer_address && (
+                              <div className="meta-info-row">
+                                <span className="meta-info-label">Address:</span>
+                                <span className="meta-info-val">
+                                  {createdInvoice.customer_address || 'Counter Sale / In-Store'}
+                                </span>
+                              </div>
+                            )}
+                            {activePrintProfile.show_place_of_supply && (
+                              <div className="meta-info-row">
+                                <span className="meta-info-label">Place of Supply:</span>
+                                <span className="meta-info-val">
+                                  {shopProfile?.state || 'Maharashtra'} (State Code: 27)
+                                </span>
+                              </div>
+                            )}
                           </div>
                         )}
-                        {activePrintProfile.show_customer_phone && (
+
+                        {/* Right: Invoice Info */}
+                        <div className="invoice-meta-card">
+                          <div className="invoice-meta-header">
+                            {(Number(createdInvoice.gst_rate || 0) > 0 || Number(createdInvoice.gst_amount || 0) > 0)
+                              ? 'TAX INVOICE DETAILS'
+                              : 'BILL DETAILS'}
+                          </div>
                           <div className="meta-info-row">
-                            <span className="meta-info-label">Contact / Phone:</span>
+                            <span className="meta-info-label">Invoice Number:</span>
+                            <span className="invoice-number-highlight">
+                              {createdInvoice.invoice_number}
+                            </span>
+                          </div>
+                          <div className="meta-info-row">
+                            <span className="meta-info-label">Invoice Date:</span>
                             <span className="meta-info-val font-mono">
-                              {createdInvoice.customer_phone || 'Counter Cash Sale'}
+                              {createdInvoice.invoice_date}
                             </span>
                           </div>
-                        )}
-                        {activePrintProfile.show_customer_address && (
                           <div className="meta-info-row">
-                            <span className="meta-info-label">Address:</span>
-                            <span className="meta-info-val">
-                              {createdInvoice.customer_address || 'Counter Sale / In-Store'}
+                            <span className="meta-info-label">Invoice Status:</span>
+                            <span className={`invoice-status-tag ${createdInvoice.status.toLowerCase()}`}>
+                              {createdInvoice.status}
                             </span>
                           </div>
-                        )}
-                        {activePrintProfile.show_place_of_supply && (
                           <div className="meta-info-row">
-                            <span className="meta-info-label">Place of Supply:</span>
-                            <span className="meta-info-val">
-                              {shopProfile?.state || 'Maharashtra'} (State Code: 27)
+                            <span className="meta-info-label">Payment Status:</span>
+                            <span className="meta-info-val font-semibold">
+                              {createdPayStatusNode}
                             </span>
                           </div>
-                        )}
+                        </div>
                       </div>
-                    )}
-
-                    {/* Right: Invoice Info */}
-                    <div className="invoice-meta-card">
-                      <div className="invoice-meta-header">
-                        {(Number(createdInvoice.gst_rate || 0) > 0 || Number(createdInvoice.gst_amount || 0) > 0)
-                          ? 'TAX INVOICE DETAILS'
-                          : 'BILL DETAILS'}
-                      </div>
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Invoice Number:</span>
-                        <span className="invoice-number-highlight">
-                          {createdInvoice.invoice_number}
-                        </span>
-                      </div>
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Invoice Date:</span>
-                        <span className="meta-info-val font-mono">
-                          {createdInvoice.invoice_date}
-                        </span>
-                      </div>
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Invoice Status:</span>
-                        <span className={`invoice-status-tag ${createdInvoice.status.toLowerCase()}`}>
-                          {createdInvoice.status}
-                        </span>
-                      </div>
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Payment Status:</span>
-                        <span className="meta-info-val font-semibold">
-                          {(() => {
-                            const netPay = Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0);
-                            const amtPaid = Number(createdInvoice.amount_paid || 0);
-                            if (netPay < 0) {
-                              const remRefund = Math.max(0, Math.abs(netPay) - amtPaid);
-                              if (remRefund <= 0.01) return <span className="text-emerald-700">● REFUNDED IN FULL</span>;
-                              if (amtPaid > 0) return <span className="text-amber-700">● PARTIALLY REFUNDED</span>;
-                              return <span className="text-sky-700">● REFUND PAYABLE (SHOP OWES)</span>;
-                            }
-                            if (Number(createdInvoice.balance_amount || 0) <= 0) {
-                              return <span className="text-emerald-700">● PAID IN FULL</span>;
-                            }
-                            if (amtPaid > 0) {
-                              return <span className="text-amber-700">● PARTIALLY PAID</span>;
-                            }
-                            return <span className="text-rose-700">● UNPAID / BALANCE DUE</span>;
-                          })()}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
+                    </>
+                  )}
 
                   {/* Items Table with Dynamic Configured Columns (hidden on standalone 0-item Bhav Cut / Payment vouchers) */}
                   {(() => {
@@ -7342,12 +7424,12 @@ export const CreateInvoicePage: React.FC = () => {
                                     <td className="font-mono text-xs font-semibold whitespace-nowrap">{it.tag_no || '-'}</td>
                                   )}
                                   <td>
-                                    <div className="font-semibold leading-tight">{it.item_name || 'Jewellery Item'}</div>
+                                    <div className="font-semibold leading-tight print-item-desc-main">{it.item_name || 'Jewellery Item'}</div>
                                     {it.metal_name && (
-                                      <div className="text-[10px] text-muted">{it.metal_name}</div>
+                                      <div className="text-[10px] text-muted print-item-metal-sub">{it.metal_name}</div>
                                     )}
                                     {it.huid && (
-                                      <div className="text-[10px] text-muted font-mono">HUID: {it.huid}</div>
+                                      <div className="text-[10px] text-muted font-mono print-item-huid-sub">HUID: {it.huid}</div>
                                     )}
                                   </td>
                                   <td className="text-right font-mono whitespace-nowrap">{formatWeight(gross, 3)}</td>
@@ -7569,6 +7651,43 @@ export const CreateInvoicePage: React.FC = () => {
                     );
                   })()}
 
+                  {isKhataSlip ? (
+                    <KhataVoucherBottomSection
+                      partyType="CUSTOMER"
+                      partyName={createdInvoice.customer_name || 'CASH CUSTOMER'}
+                      shopProfile={shopProfile}
+                      printSettings={printSettings}
+                      isGstBill={isGstCreatedBill}
+                      isFineToFineMode={isWholesaleCreatedBill}
+                      billDate={createdInvoice.invoice_date}
+                      createdAt={createdInvoice.updated_at || createdInvoice.created_at}
+                      goldRateCutWeight={createdInvoice.gold_rate_cut_weight}
+                      goldRateCutRate={createdInvoice.gold_rate_cut_rate}
+                      goldRateCutAmount={createdInvoice.gold_rate_cut_amount}
+                      silverRateCutWeight={createdInvoice.silver_rate_cut_weight}
+                      silverRateCutRate={createdInvoice.silver_rate_cut_rate}
+                      silverRateCutAmount={createdInvoice.silver_rate_cut_amount}
+                      taxableAmount={createdInvoice.taxable_amount}
+                      gstRate={createdInvoice.gst_rate}
+                      gstAmount={createdInvoice.gst_amount}
+                      discountAmount={createdInvoice.discount_amount}
+                      exchangeAmount={createdInvoice.exchange_amount}
+                      roundOff={createdInvoice.round_off}
+                      netPayable={Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0)}
+                      amountPaid={createdInvoice.amount_paid}
+                      isCashRefundFlow={Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0) < 0}
+                      payments={createdInvoice.payments}
+                      previousBalance={createdInvoice.previous_balance}
+                      closingBalance={createdInvoice.closing_balance}
+                      previousGoldBalance={createdInvoice.previous_gold_balance}
+                      closingGoldBalance={createdInvoice.closing_gold_balance}
+                      previousSilverBalance={createdInvoice.previous_silver_balance}
+                      closingSilverBalance={createdInvoice.closing_silver_balance}
+                      notes={createdInvoice.notes}
+                      leftSignatureLabel="Customer Signature"
+                    />
+                  ) : (
+                    <>
                   {/* Bottom Summary Grid */}
                   <div className="tax-invoice-bottom-grid">
                     {/* Left: Payment Breakdown, Notes & Signatures */}
@@ -8161,8 +8280,11 @@ export const CreateInvoicePage: React.FC = () => {
 
                   {/* Dynamic Footer Note & Terms from Print Settings */}
                   <BillPrintFooter printSettings={printSettings} isGstBill={isGstCreatedBill} />
+                    </>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
         );

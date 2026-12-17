@@ -1,8 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { salesApi, SalesInvoice, SalesInvoiceDetails } from '../../services/sales';
-import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, resolveColumnProfile } from '../../services/settings';
-import { BillPrintHeader, BillPrintFooter } from '../../components/BillPrintHeader';
+import { settingsApi, ShopProfile, InvoiceColumnSettings, DEFAULT_INVOICE_COLUMN_SETTINGS, PrintSettings, BillFormat, resolveColumnProfile } from '../../services/settings';
+import {
+  BillPrintHeader,
+  BillPrintFooter,
+  BillCompactSideBySideHeader,
+  BillFormatQuickSwitch,
+} from '../../components/BillPrintHeader';
+import {
+  KhataVoucherTopSection,
+  KhataVoucherBottomSection,
+} from '../../components/KhataVoucherBillLayout';
 import { PartyKhataSummaryBox } from '../../components/PartyKhataSummaryBox';
 import { WhatsAppShareButton } from '../../components/WhatsAppShareButton';
 import { buildSalesInvoiceWhatsAppText } from '../../utils/whatsappShare';
@@ -592,6 +601,13 @@ export const InvoicesPage: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
+                  <BillFormatQuickSwitch
+                    value={printSettings.bill_format}
+                    onChange={(nextFmt: BillFormat) => {
+                      setPrintSettings((prev) => ({ ...prev, bill_format: nextFmt }));
+                      settingsApi.updatePrinting({ bill_format: nextFmt }).catch(() => {});
+                    }}
+                  />
                   <ExportButtons
                     onExportPdf={() =>
                       printCurrentBillAsPdf(selectedInvoice.invoice_number || 'Invoice', printSettings.page_size)
@@ -625,112 +641,163 @@ export const InvoicesPage: React.FC = () => {
                 </div>
               </div>
 
-              {printCopies.map((copy, copyIdx) => (
+              {printCopies.map((copy, copyIdx) => {
+              const isCompactBill = printSettings.bill_format === 'COMPACT';
+              const isKhataSlip = printSettings.bill_format === 'KHATA_SLIP';
+              const modalPayStatusNode = (() => {
+                const netPay = Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0);
+                const amtPaid = Number(selectedInvoice.amount_paid || 0);
+                if (netPay < 0) {
+                  const remRefund = Math.max(0, Math.abs(netPay) - amtPaid);
+                  if (remRefund <= 0.01) return <span className="text-emerald-700">● REFUNDED IN FULL</span>;
+                  if (amtPaid > 0) return <span className="text-amber-700">● PARTIALLY REFUNDED</span>;
+                  return <span className="text-sky-700">● REFUND PAYABLE (SHOP OWES)</span>;
+                }
+                if (Number(selectedInvoice.balance_amount || 0) <= 0) {
+                  return <span className="text-emerald-700">● PAID IN FULL</span>;
+                }
+                if (amtPaid > 0) {
+                  return <span className="text-amber-700">● PARTIALLY PAID</span>;
+                }
+                return <span className="text-rose-700">● UNPAID / BALANCE DUE</span>;
+              })();
+
+              return (
               <div
                 key={copy.key}
-                className={`printable-tax-invoice${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
+                className={`printable-tax-invoice${isCompactBill ? ' is-compact-bill-format' : ''}${isKhataSlip ? ' is-khata-slip-format' : ''}${copyIdx > 0 ? ' print-only-extra-copy' : ''}`}
               >
-                {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
-                <BillPrintHeader
-                  shopProfile={shopProfile}
-                  printSettings={printSettings}
-                  isGstBill={isGstModal}
-                  copyLabel={copy.label}
-                  documentBadge={docBadge}
-                />
-
-                {/* Metadata Grid (Customer & Invoice Info) */}
-                <div
-                  className="tax-invoice-meta-grid"
-                  style={!showCustomerCard ? { gridTemplateColumns: '1fr' } : undefined}
-                >
-                  {/* Left: Customer Info */}
-                  {showCustomerCard && (
-                  <div className="invoice-meta-card">
-                    <div className="invoice-meta-header">BILLED TO (CUSTOMER DETAILS)</div>
-                    {activePrintProfile.show_customer_name && (
-                      <div className="meta-customer-name">
-                        {selectedInvoice.customer_name || 'CASH CUSTOMER'}
-                      </div>
-                    )}
-                    {activePrintProfile.show_customer_phone && (
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Contact / Phone:</span>
-                        <span className="meta-info-val font-mono">
-                          {selectedInvoice.customer_phone || 'Counter Cash Sale'}
-                        </span>
-                      </div>
-                    )}
-                    {activePrintProfile.show_customer_address && (
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Address:</span>
-                        <span className="meta-info-val">
-                          {selectedInvoice.customer_address || 'Counter Sale / In-Store'}
-                        </span>
-                      </div>
-                    )}
-                    {activePrintProfile.show_place_of_supply && (
-                      <div className="meta-info-row">
-                        <span className="meta-info-label">Place of Supply:</span>
-                        <span className="meta-info-val">
-                          {shopProfile?.state || 'Maharashtra'} (State Code: 27)
-                        </span>
-                      </div>
-                    )}
-                  </div>
-                  )}
-
-                  {/* Right: Invoice Info */}
-                  <div className="invoice-meta-card">
-                    <div className="invoice-meta-header">
-                      {isWholesaleModal
+                {isKhataSlip ? (
+                  <KhataVoucherTopSection
+                    shopProfile={shopProfile}
+                    printSettings={printSettings}
+                    isGstBill={isGstModal}
+                    copyLabel={copy.label}
+                    documentBadge={docBadge}
+                    partyName={selectedInvoice.customer_name || 'CASH CUSTOMER'}
+                    partyPhone={selectedInvoice.customer_phone || 'Counter Cash Sale'}
+                    partyAddress={selectedInvoice.customer_address || 'Counter Sale / In-Store'}
+                    placeOfSupply={`${shopProfile?.state || 'Maharashtra'} (State Code: 27)`}
+                    billNumberLabel="Invoice No"
+                    billNumber={selectedInvoice.invoice_number}
+                    billDateLabel="Invoice Dt"
+                    billDate={selectedInvoice.invoice_date}
+                    billStatus={selectedInvoice.status}
+                    paymentStatusNode={modalPayStatusNode}
+                  />
+                ) : isCompactBill ? (
+                  <BillCompactSideBySideHeader
+                    shopProfile={shopProfile}
+                    printSettings={printSettings}
+                    isGstBill={isGstModal}
+                    copyLabel={copy.label}
+                    documentBadge={docBadge}
+                    partyHeading="BILLED TO (CUSTOMER)"
+                    partyName={selectedInvoice.customer_name || 'CASH CUSTOMER'}
+                    partyPhone={selectedInvoice.customer_phone || 'Counter Cash Sale'}
+                    partyAddress={selectedInvoice.customer_address || 'Counter Sale / In-Store'}
+                    placeOfSupply={`${shopProfile?.state || 'Maharashtra'} (State Code: 27)`}
+                    billHeading={
+                      isWholesaleModal
                         ? 'WHOLESALE MEMO DETAILS'
-                        : (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0)
-                        ? 'TAX INVOICE DETAILS'
-                        : 'BILL DETAILS'}
+                        : isGstModal
+                          ? 'TAX INVOICE DETAILS'
+                          : 'BILL DETAILS'
+                    }
+                    billNumber={selectedInvoice.invoice_number}
+                    billDate={selectedInvoice.invoice_date}
+                    billStatus={selectedInvoice.status}
+                    paymentStatusNode={modalPayStatusNode}
+                  />
+                ) : (
+                  <>
+                    {/* Dynamic Shop Header obeying Laser & Thermal Print Settings (GST + Non-GST) */}
+                    <BillPrintHeader
+                      shopProfile={shopProfile}
+                      printSettings={printSettings}
+                      isGstBill={isGstModal}
+                      copyLabel={copy.label}
+                      documentBadge={docBadge}
+                    />
+
+                    {/* Metadata Grid (Customer & Invoice Info) */}
+                    <div
+                      className="tax-invoice-meta-grid"
+                      style={!showCustomerCard ? { gridTemplateColumns: '1fr' } : undefined}
+                    >
+                      {/* Left: Customer Info */}
+                      {showCustomerCard && (
+                      <div className="invoice-meta-card">
+                        <div className="invoice-meta-header">BILLED TO (CUSTOMER DETAILS)</div>
+                        {activePrintProfile.show_customer_name && (
+                          <div className="meta-customer-name">
+                            {selectedInvoice.customer_name || 'CASH CUSTOMER'}
+                          </div>
+                        )}
+                        {activePrintProfile.show_customer_phone && (
+                          <div className="meta-info-row">
+                            <span className="meta-info-label">Contact / Phone:</span>
+                            <span className="meta-info-val font-mono">
+                              {selectedInvoice.customer_phone || 'Counter Cash Sale'}
+                            </span>
+                          </div>
+                        )}
+                        {activePrintProfile.show_customer_address && (
+                          <div className="meta-info-row">
+                            <span className="meta-info-label">Address:</span>
+                            <span className="meta-info-val">
+                              {selectedInvoice.customer_address || 'Counter Sale / In-Store'}
+                            </span>
+                          </div>
+                        )}
+                        {activePrintProfile.show_place_of_supply && (
+                          <div className="meta-info-row">
+                            <span className="meta-info-label">Place of Supply:</span>
+                            <span className="meta-info-val">
+                              {shopProfile?.state || 'Maharashtra'} (State Code: 27)
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      )}
+
+                      {/* Right: Invoice Info */}
+                      <div className="invoice-meta-card">
+                        <div className="invoice-meta-header">
+                          {isWholesaleModal
+                            ? 'WHOLESALE MEMO DETAILS'
+                            : (Number(selectedInvoice.gst_rate || 0) > 0 || Number(selectedInvoice.gst_amount || 0) > 0)
+                            ? 'TAX INVOICE DETAILS'
+                            : 'BILL DETAILS'}
+                        </div>
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Invoice Number:</span>
+                          <span className="invoice-number-highlight">
+                            {selectedInvoice.invoice_number}
+                          </span>
+                        </div>
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Invoice Date:</span>
+                          <span className="meta-info-val font-mono">
+                            {selectedInvoice.invoice_date}
+                          </span>
+                        </div>
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Invoice Status:</span>
+                          <span className={`invoice-status-tag ${selectedInvoice.status.toLowerCase()}`}>
+                            {selectedInvoice.status}
+                          </span>
+                        </div>
+                        <div className="meta-info-row">
+                          <span className="meta-info-label">Payment Status:</span>
+                          <span className="meta-info-val font-semibold">
+                            {modalPayStatusNode}
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Invoice Number:</span>
-                      <span className="invoice-number-highlight">
-                        {selectedInvoice.invoice_number}
-                      </span>
-                    </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Invoice Date:</span>
-                      <span className="meta-info-val font-mono">
-                        {selectedInvoice.invoice_date}
-                      </span>
-                    </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Invoice Status:</span>
-                      <span className={`invoice-status-tag ${selectedInvoice.status.toLowerCase()}`}>
-                        {selectedInvoice.status}
-                      </span>
-                    </div>
-                    <div className="meta-info-row">
-                      <span className="meta-info-label">Payment Status:</span>
-                      <span className="meta-info-val font-semibold">
-                        {(() => {
-                          const netPay = Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0);
-                          const amtPaid = Number(selectedInvoice.amount_paid || 0);
-                          if (netPay < 0) {
-                            const remRefund = Math.max(0, Math.abs(netPay) - amtPaid);
-                            if (remRefund <= 0.01) return <span className="text-emerald-700">● REFUNDED IN FULL</span>;
-                            if (amtPaid > 0) return <span className="text-amber-700">● PARTIALLY REFUNDED</span>;
-                            return <span className="text-sky-700">● REFUND PAYABLE (SHOP OWES)</span>;
-                          }
-                          if (Number(selectedInvoice.balance_amount || 0) <= 0) {
-                            return <span className="text-emerald-700">● PAID IN FULL</span>;
-                          }
-                          if (amtPaid > 0) {
-                            return <span className="text-amber-700">● PARTIALLY PAID</span>;
-                          }
-                          return <span className="text-rose-700">● UNPAID / BALANCE DUE</span>;
-                        })()}
-                      </span>
-                    </div>
-                  </div>
-                </div>
+                  </>
+                )}
 
                 {/* Items Table with Responsive Column Visibility (hidden on standalone 0-item Bhav Cut / Payment vouchers) */}
                 {(() => {
@@ -787,12 +854,12 @@ export const InvoicesPage: React.FC = () => {
                                 <td style={{ textAlign: 'center' }} className="font-mono">{idx + 1}</td>
                                 {showPrintTagCol && <td className="font-mono text-xs font-semibold whitespace-nowrap">{it.tag_no || '-'}</td>}
                                 <td>
-                                  <div className="font-semibold leading-tight">{it.item_name || 'Jewellery Item'}</div>
+                                  <div className="font-semibold leading-tight print-item-desc-main">{it.item_name || 'Jewellery Item'}</div>
                                   {it.metal_name && (
-                                    <div className="text-[10px] text-muted">{it.metal_name}</div>
+                                    <div className="text-[10px] text-muted print-item-metal-sub">{it.metal_name}</div>
                                   )}
                                   {it.huid && (
-                                    <div className="text-[10px] text-muted font-mono">HUID: {it.huid}</div>
+                                    <div className="text-[10px] text-muted font-mono print-item-huid-sub">HUID: {it.huid}</div>
                                   )}
                                 </td>
                                 <td className="text-right font-mono whitespace-nowrap">{formatWeight(gross, 3)}</td>
@@ -998,6 +1065,43 @@ export const InvoicesPage: React.FC = () => {
                   );
                 })()}
 
+                {isKhataSlip ? (
+                  <KhataVoucherBottomSection
+                    partyType="CUSTOMER"
+                    partyName={selectedInvoice.customer_name || 'CASH CUSTOMER'}
+                    shopProfile={shopProfile}
+                    printSettings={printSettings}
+                    isGstBill={isGstModal}
+                    isFineToFineMode={isWholesaleModal}
+                    billDate={selectedInvoice.invoice_date}
+                    createdAt={selectedInvoice.updated_at || selectedInvoice.created_at}
+                    goldRateCutWeight={selectedInvoice.gold_rate_cut_weight}
+                    goldRateCutRate={selectedInvoice.gold_rate_cut_rate}
+                    goldRateCutAmount={selectedInvoice.gold_rate_cut_amount}
+                    silverRateCutWeight={selectedInvoice.silver_rate_cut_weight}
+                    silverRateCutRate={selectedInvoice.silver_rate_cut_rate}
+                    silverRateCutAmount={selectedInvoice.silver_rate_cut_amount}
+                    taxableAmount={selectedInvoice.taxable_amount}
+                    gstRate={selectedInvoice.gst_rate}
+                    gstAmount={selectedInvoice.gst_amount}
+                    discountAmount={selectedInvoice.discount_amount}
+                    exchangeAmount={selectedInvoice.exchange_amount}
+                    roundOff={selectedInvoice.round_off}
+                    netPayable={Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0)}
+                    amountPaid={selectedInvoice.amount_paid}
+                    isCashRefundFlow={Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0) < 0}
+                    payments={selectedInvoice.payments}
+                    previousBalance={selectedInvoice.previous_balance}
+                    closingBalance={selectedInvoice.closing_balance}
+                    previousGoldBalance={selectedInvoice.previous_gold_balance}
+                    closingGoldBalance={selectedInvoice.closing_gold_balance}
+                    previousSilverBalance={selectedInvoice.previous_silver_balance}
+                    closingSilverBalance={selectedInvoice.closing_silver_balance}
+                    notes={selectedInvoice.notes}
+                    leftSignatureLabel="Customer Signature"
+                  />
+                ) : (
+                  <>
                 {/* Bottom Split Section: Payment Breakdown, Notes, Signatures & Ledger */}
                 <div className="tax-invoice-bottom-grid">
                   {/* Left: Payment Tendered Breakdown & Signatures */}
@@ -1595,8 +1699,11 @@ export const InvoicesPage: React.FC = () => {
 
                 {/* Dynamic Footer Note & Terms from Print Settings */}
                 <BillPrintFooter printSettings={printSettings} isGstBill={isGstModal} />
+                  </>
+                )}
               </div>
-              ))}
+              );
+              })}
             </div>
           </div>
         );
