@@ -4057,17 +4057,16 @@ export const PurchaseBillsPage: React.FC = () => {
 
             {exchangeItems.length === 0 ? (
               <div className="no-exchange-box">
-                <div className="no-exchange-icon-wrap">
-                  <Coins size={24} className="gold" />
+                <div className="no-exchange-inline-info">
+                  <Coins size={15} className="gold" />
+                  <span className="no-exchange-title">No old metal return / scrap items added.</span>
                 </div>
-                <p className="no-exchange-title">No old metal exchange items linked to this purchase bill.</p>
-                <p className="no-exchange-hint">Record old scrap or return metal purity & valuation to deduct from purchase</p>
                 <button
                   type="button"
-                  className="btn btn-outline btn-sm"
+                  className="btn btn-outline btn-xs"
                   onClick={handleAddExchangeRow}
                 >
-                  <Coins size={14} />
+                  <Plus size={12} />
                   <span>Add Old Metal Scrap / Exchange</span>
                 </button>
               </div>
@@ -6814,6 +6813,13 @@ export const PurchaseBillsPage: React.FC = () => {
                   gstAmount={printBill.gst_amount}
                   discountAmount={printBill.discount_amount}
                   exchangeAmount={printBill.exchange_amount}
+                  saleFineTotal={(printBill.items || []).reduce(
+                    (acc, it: any) => acc + Number(it.billable_weight ?? it.fine_weight ?? 0),
+                    0
+                  )}
+                  returnFineTotal={
+                    Number(printBill.exchange_gold_fine || 0) + Number(printBill.exchange_silver_fine || 0)
+                  }
                   exchangeGoldFine={printBill.exchange_gold_fine}
                   exchangeSilverFine={printBill.exchange_silver_fine}
                   roundOff={printBill.round_off}

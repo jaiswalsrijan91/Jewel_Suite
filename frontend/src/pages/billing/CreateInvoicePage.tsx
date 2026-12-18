@@ -4710,17 +4710,16 @@ export const CreateInvoicePage: React.FC = () => {
 
         {exchangeItems.length === 0 ? (
           <div className="no-exchange-box">
-            <div className="no-exchange-icon-wrap">
-              <Coins size={24} className="gold" />
+            <div className="no-exchange-inline-info">
+              <Coins size={15} className="gold" />
+              <span className="no-exchange-title">No old metal return / scrap items added.</span>
             </div>
-            <p className="no-exchange-title">No old metal exchange items linked to this invoice.</p>
-            <p className="no-exchange-hint">Record customer scrap or old gold purity & valuation to deduct from invoice</p>
             <button
               type="button"
-              className="btn btn-outline btn-sm"
+              className="btn btn-outline btn-xs"
               onClick={handleAddExchangeRow}
             >
-              <Coins size={14} />
+              <Plus size={12} />
               <span>Add Customer Scrap / Old Gold</span>
             </button>
           </div>
@@ -5994,10 +5993,18 @@ export const CreateInvoicePage: React.FC = () => {
                     <span className="font-mono font-bold text-gold">+{formatFineWeight(calculations.goldAdjustedFineWeight, 4)} g</span>
                   </div>
                   {calculations.goldExchangeFineWeight > 0 && (
-                    <div className="flex justify-between text-xs py-0.5 text-rose-400">
-                      <span>Inward Return Fine:</span>
-                      <span className="font-mono">−{formatFineWeight(calculations.goldExchangeFineWeight, 4)} g</span>
-                    </div>
+                    <>
+                      <div className="flex justify-between text-xs py-0.5 text-rose-400">
+                        <span>Inward Return Fine:</span>
+                        <span className="font-mono">−{formatFineWeight(calculations.goldExchangeFineWeight, 3)} g</span>
+                      </div>
+                      <div className="flex justify-between text-xs py-0.5 text-amber-200 font-semibold border-t border-border/30">
+                        <span>Total Billable Fine (Net):</span>
+                        <span className="font-mono font-bold">
+                          {formatFineWeight(calculations.goldAdjustedFineWeight - calculations.goldExchangeFineWeight, 3)} g
+                        </span>
+                      </div>
+                    </>
                   )}
                   {Math.abs(calculations.goldPaymentFineGrams) > 0.0005 && (
                     <div className="flex justify-between text-xs py-0.5 text-emerald-400">
@@ -6076,10 +6083,18 @@ export const CreateInvoicePage: React.FC = () => {
                     <span className="font-mono font-bold text-slate-200">+{formatFineWeight(calculations.silverAdjustedFineWeight, 4)} g</span>
                   </div>
                   {calculations.silverExchangeFineWeight > 0 && (
-                    <div className="flex justify-between text-xs py-0.5 text-rose-400">
-                      <span>Inward Return Fine:</span>
-                      <span className="font-mono">−{formatFineWeight(calculations.silverExchangeFineWeight, 4)} g</span>
-                    </div>
+                    <>
+                      <div className="flex justify-between text-xs py-0.5 text-rose-400">
+                        <span>Inward Return Fine:</span>
+                        <span className="font-mono">−{formatFineWeight(calculations.silverExchangeFineWeight, 3)} g</span>
+                      </div>
+                      <div className="flex justify-between text-xs py-0.5 text-slate-200 font-semibold border-t border-border/30">
+                        <span>Total Billable Fine (Net):</span>
+                        <span className="font-mono font-bold">
+                          {formatFineWeight(calculations.silverAdjustedFineWeight - calculations.silverExchangeFineWeight, 3)} g
+                        </span>
+                      </div>
+                    </>
                   )}
                   {Math.abs(calculations.silverPaymentFineGrams) > 0.0005 && (
                     <div className="flex justify-between text-xs py-0.5 text-emerald-400">
@@ -7672,6 +7687,18 @@ export const CreateInvoicePage: React.FC = () => {
                       gstAmount={createdInvoice.gst_amount}
                       discountAmount={createdInvoice.discount_amount}
                       exchangeAmount={createdInvoice.exchange_amount}
+                      saleFineTotal={(createdInvoice.items || []).reduce((acc, it: any) => {
+                        const gross = Number(it.gross_weight || 0);
+                        const less = Number(it.less_weight || 0);
+                        const net = Number(it.net_weight || Math.max(0, gross - less));
+                        const tunch = Number(it.tunch_percent || 0);
+                        const pf = Number(it.fine_weight || (net * tunch) / 100);
+                        const b = Number(it.badla_percent ?? 0);
+                        const w = Number(it.wastage_percent ?? 0);
+                        const add = Number(it.wastage_weight ?? (((pf * b) / 100) + ((net * w) / 100)));
+                        return acc + Number(it.billable_weight ?? (add !== 0 ? Math.max(0, pf + add) : pf));
+                      }, 0)}
+                      returnFineTotal={Number(createdInvoice.exchange?.total_fine_weight || 0)}
                       roundOff={createdInvoice.round_off}
                       netPayable={Number(createdInvoice.net_payable ?? createdInvoice.grand_total ?? 0)}
                       amountPaid={createdInvoice.amount_paid}
@@ -7927,18 +7954,30 @@ export const CreateInvoicePage: React.FC = () => {
                             )}
                             {!isZeroItemWholesalePrint && (
                               <div className="ledger-row highlight">
-                                <span>Total Billable Fine Wt:</span>
+                                <span>{exchFine > 0 ? 'Sale Fine Wt:' : 'Total Billable Fine Wt:'}</span>
                                 <strong className="font-mono font-bold text-amber-800">
-                                  {formatFineWeight(totalBillableFine, 4)}g
+                                  {formatFineWeight(totalBillableFine, 3)}g
                                 </strong>
                               </div>
                             )}
 
                             {exchFine > 0 && (
-                              <div className="ledger-row text-rose-600">
-                                <span>Less Old Metal Exchange Fine:</span>
-                                <span className="font-mono font-bold">−{formatFineWeight(exchFine, 4)}g</span>
-                              </div>
+                              <>
+                                <div className="ledger-row text-rose-600">
+                                  <span>Less Old Metal Return / Exchange:</span>
+                                  <span className="font-mono font-bold">−{formatFineWeight(exchFine, 3)}g</span>
+                                </div>
+                                <div className="ledger-row highlight">
+                                  <span>
+                                    {totalBillableFine - exchFine >= -0.0005
+                                      ? 'Total Billable Fine Wt (Net):'
+                                      : 'Excess Return Fine (Jama):'}
+                                  </span>
+                                  <strong className="font-mono font-bold text-amber-900">
+                                    {formatFineWeight(Math.abs(totalBillableFine - exchFine), 3)}g
+                                  </strong>
+                                </div>
+                              </>
                             )}
 
                             {paidFine > 0 && (

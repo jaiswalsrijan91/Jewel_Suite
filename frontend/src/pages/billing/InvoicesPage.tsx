@@ -1086,6 +1086,18 @@ export const InvoicesPage: React.FC = () => {
                     gstAmount={selectedInvoice.gst_amount}
                     discountAmount={selectedInvoice.discount_amount}
                     exchangeAmount={selectedInvoice.exchange_amount}
+                    saleFineTotal={(selectedInvoice.items || []).reduce((acc, it: any) => {
+                      const gross = Number(it.gross_weight || 0);
+                      const less = Number(it.less_weight || 0);
+                      const net = Number(it.net_weight || Math.max(0, gross - less));
+                      const tunch = Number(it.tunch_percent || 0);
+                      const pf = Number(it.fine_weight || (net * tunch) / 100);
+                      const b = Number(it.badla_percent ?? 0);
+                      const w = Number(it.wastage_percent ?? 0);
+                      const add = Number(it.wastage_weight ?? (((pf * b) / 100) + ((net * w) / 100)));
+                      return acc + Number(it.billable_weight ?? (add !== 0 ? Math.max(0, pf + add) : pf));
+                    }, 0)}
+                    returnFineTotal={Number(selectedInvoice.exchange?.total_fine_weight || 0)}
                     roundOff={selectedInvoice.round_off}
                     netPayable={Number(selectedInvoice.net_payable ?? selectedInvoice.grand_total ?? 0)}
                     amountPaid={selectedInvoice.amount_paid}
@@ -1302,36 +1314,54 @@ export const InvoicesPage: React.FC = () => {
                           </strong>
                         </div>
                       )}
-                      {(selectedInvoice.items || []).length > 0 && (
-                        <div className="ledger-row highlight">
-                          <span>Total Billable Fine Wt:</span>
-                          <strong className="font-mono font-bold text-amber-800">
-                            {formatFineWeight(
-                              (selectedInvoice.items || []).reduce((acc, it) => {
-                                const gross = Number(it.gross_weight || 0);
-                                const less = Number(it.less_weight || 0);
-                                const net = Number(it.net_weight || Math.max(0, gross - less));
-                                const tunch = Number(it.tunch_percent || 0);
-                                const pureFine = Number(it.fine_weight || (net * tunch) / 100);
-                                const badlaPercent = Number(it.badla_percent ?? 0);
-                                const wastagePercent = Number(it.wastage_percent ?? 0);
-                                const additionWeight = Number(it.wastage_weight ?? (((pureFine * badlaPercent) / 100) + ((net * wastagePercent) / 100)));
-                                return acc + Number(it.billable_weight ?? (additionWeight !== 0 ? Math.max(0, pureFine + additionWeight) : pureFine));
-                              }, 0),
-                              4
-                            )}g
-                          </strong>
-                        </div>
-                      )}
+                      {(() => {
+                        const saleFineSubtotal = (selectedInvoice.items || []).reduce((acc, it) => {
+                          const gross = Number(it.gross_weight || 0);
+                          const less = Number(it.less_weight || 0);
+                          const net = Number(it.net_weight || Math.max(0, gross - less));
+                          const tunch = Number(it.tunch_percent || 0);
+                          const pureFine = Number(it.fine_weight || (net * tunch) / 100);
+                          const badlaPercent = Number(it.badla_percent ?? 0);
+                          const wastagePercent = Number(it.wastage_percent ?? 0);
+                          const additionWeight = Number(it.wastage_weight ?? (((pureFine * badlaPercent) / 100) + ((net * wastagePercent) / 100)));
+                          return acc + Number(it.billable_weight ?? (additionWeight !== 0 ? Math.max(0, pureFine + additionWeight) : pureFine));
+                        }, 0);
+                        const exchFineSubtotal = Number(selectedInvoice.exchange?.total_fine_weight || 0);
+                        const netBillFineSubtotal = saleFineSubtotal - exchFineSubtotal;
+                        return (
+                          <>
+                            {(selectedInvoice.items || []).length > 0 && (
+                              <div className="ledger-row highlight">
+                                <span>{exchFineSubtotal > 0 ? 'Sale Fine Wt:' : 'Total Billable Fine Wt:'}</span>
+                                <strong className="font-mono font-bold text-amber-800">
+                                  {formatFineWeight(saleFineSubtotal, 3)}g
+                                </strong>
+                              </div>
+                            )}
 
-                      {selectedInvoice.exchange && Number(selectedInvoice.exchange.total_fine_weight || 0) > 0 && (
-                        <div className="ledger-row text-rose-600">
-                          <span>Less Old Metal Exchange Fine:</span>
-                          <span className="font-mono font-bold">
-                            −{formatFineWeight(selectedInvoice.exchange.total_fine_weight, 4)}g
-                          </span>
-                        </div>
-                      )}
+                            {exchFineSubtotal > 0 && (
+                              <>
+                                <div className="ledger-row text-rose-600">
+                                  <span>Less Old Metal Return / Exchange:</span>
+                                  <span className="font-mono font-bold">
+                                    −{formatFineWeight(exchFineSubtotal, 3)}g
+                                  </span>
+                                </div>
+                                <div className="ledger-row highlight">
+                                  <span>
+                                    {netBillFineSubtotal >= -0.0005
+                                      ? 'Total Billable Fine Wt (Net):'
+                                      : 'Excess Return Fine (Jama):'}
+                                  </span>
+                                  <strong className="font-mono font-bold text-amber-900">
+                                    {formatFineWeight(Math.abs(netBillFineSubtotal), 3)}g
+                                  </strong>
+                                </div>
+                              </>
+                            )}
+                          </>
+                        );
+                      })()}
 
                       {selectedInvoice.payments && selectedInvoice.payments.some((p) => p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER') && (
                         <div className="ledger-row text-emerald-700">

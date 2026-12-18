@@ -514,12 +514,26 @@ export function buildSalesInvoiceWhatsAppText(
     });
   }
 
-  // Exchange / Old Metal
-  if (invoice.exchange && (invoice.exchange.items?.length || 0) > 0) {
+  // Exchange / Old Metal Return
+  const exItems = invoice.exchange?.items || [];
+  const totalExchFine = Number(invoice.exchange?.total_fine_weight || 0);
+  if (exItems.length > 0) {
     lines.push(`--------------------`);
+    lines.push(`*OLD METAL RETURN / EXCHANGE (${exItems.length}):*`);
+    exItems.forEach((ex: any, exIdx: number) => {
+      const exNet = Number(ex.net_weight || Math.max(0, Number(ex.gross_weight || 0) - Number(ex.less_weight || 0)));
+      const exTunch = Number(ex.tunch_percent || 0);
+      const exFine = Number(ex.fine_weight || (exNet * exTunch) / 100);
+      const exParts: string[] = [`Net: ${formatWeight(exNet, 3)}g`];
+      if (exTunch > 0) exParts.push(`Tunch: ${exTunch.toFixed(2)}%`);
+      exParts.push(`Fine: ${formatFineWeight(exFine, 3)}g`);
+      lines.push(
+        `${exIdx + 1}. *${ex.item_name || 'Old Metal Scrap'}* — ${exParts.join(' | ')}`
+      );
+    });
     lines.push(
-      `Old Metal Exchange: *${formatFineWeight(invoice.exchange.total_fine_weight || 0, 3)}g Fine*` +
-        (!isWholesale && Number(invoice.exchange.total_exchange_value || 0) > 0
+      `Total Return Deducted: *−${formatFineWeight(totalExchFine, 3)}g Fine*` +
+        (!isWholesale && Number(invoice.exchange?.total_exchange_value || 0) > 0
           ? ` (− ${formatCurrency(invoice.exchange.total_exchange_value)})`
           : '')
     );
@@ -531,8 +545,81 @@ export function buildSalesInvoiceWhatsAppText(
   const amtPaid = Number(invoice.amount_paid || 0);
   const balDue = Number(invoice.balance_amount || 0);
 
-  if (isWholesale && items.length > 0) {
-    const totalBillFine = items.reduce((s, it) => {
+  if (isWholesale && (items.length > 0 || totalExchFine > 0)) {
+    const isSilverName = (n?: string) => (n || '').toUpperCase().includes('SILVER');
+    const calcItemFine = (it: any) => {
+      const g = Number(it.gross_weight || 0);
+      const l = Number(it.less_weight || 0);
+      const n = Number(it.net_weight || Math.max(0, g - l));
+      const t = Number(it.tunch_percent || 0);
+      const pf = Number(it.fine_weight || (n * t) / 100);
+      const b = Number(it.badla_percent ?? 0);
+      const w = Number(it.wastage_percent ?? 0);
+      const add = Number(it.wastage_weight ?? ((pf * b) / 100 + (n * w) / 100));
+      return Number(it.billable_weight ?? (add !== 0 ? Math.max(0, pf + add) : pf));
+    };
+
+    const goldSaleFine = items.filter((it) => !isSilverName(it.metal_name)).reduce((s, it) => s + calcItemFine(it), 0);
+    const silverSaleFine = items.filter((it) => isSilverName(it.metal_name)).reduce((s, it) => s + calcItemFine(it), 0);
+    const goldExchFine = exItems.filter((ex: any) => !isSilverName(ex.metal_name)).reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+    const silverExchFine = exItems.filter((ex: any) => isSilverName(ex.metal_name)).reduce((s: number, ex: any) => s + Number(ex.fine_weight || 0), 0);
+
+    const hasBothMetals = (goldSaleFine > 0.0005 || goldExchFine > 0.0005) && (silverSaleFine > 0.0005 || silverExchFine > 0.0005);
+
+    if (hasBothMetals) {
+      const netGoldBillFine = goldSaleFine - goldExchFine;
+      const netSilverBillFine = silverSaleFine - silverExchFine;
+      if (goldExchFine > 0.0005) {
+        lines.push(`Gold Sale Fine: ${formatFineWeight(goldSaleFine, 3)}g − Return: ${formatFineWeight(goldExchFine, 3)}g`);
+      }
+      lines.push(
+        `${netGoldBillFine >= 0 ? 'Gold Billable Fine' : 'Gold Excess Return (Jama)'}: *${formatFineWeight(Math.abs(netGoldBillFine), 3)}g*`
+      );
+      if (silverExchFine > 0.0005) {
+        lines.push(`Silver Sale Fine: ${formatFineWeight(silverSaleFine, 3)}g − Return: ${formatFineWeight(silverExchFine, 3)}g`);
+      }
+      lines.push(
+        `${netSilverBillFine >= 0 ? 'Silver Billable Fine' : 'Silver Excess Return (Jama)'}: *${formatFineWeight(Math.abs(netSilverBillFine), 3)}g*`
+      );
+    } else {
+      const totalSaleFine = goldSaleFine + silverSaleFine;
+      const netBillFine = totalSaleFine - totalExchFine;
+      if (totalExchFine > 0.0005) {
+        if (totalSaleFine > 0.0005) {
+          lines.push(`Sale Fine Wt: ${formatFineWeight(totalSaleFine, 3)}g`);
+        }
+        lines.push(`Less Return / Exchange: −${formatFineWeight(totalExchFine, 3)}g`);
+      }
+      lines.push(
+        `${netBillFine >= -0.0005 ? 'Total Billable Fine' : 'Excess Return Fine (Jama)'}: *${formatFineWeight(Math.abs(netBillFine), 3)}g*`
+      );
+    }
+  }
+
+  const goldCutActive =
+    Number(invoice.gold_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.gold_rate_cut_weight || 0)) > 0.0005;
+  const silverCutActive =
+    Number(invoice.silver_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.silver_rate_cut_weight || 0)) > 0.0005;
+
+  if (goldCutActive) {
+    lines.push(
+      `Gold Bhav Cut: *−${formatFineWeight(Math.abs(Number(invoice.gold_rate_cut_weight || 0)), 3)}g @ ₹${formatMetalRate(invoice.gold_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.gold_rate_cut_amount || 0)}*`
+    );
+  }
+  if (silverCutActive) {
+    lines.push(
+      `Silver Bhav Cut: *−${formatFineWeight(Math.abs(Number(invoice.silver_rate_cut_weight || 0)), 3)}g @ ₹${formatMetalRate(invoice.silver_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.silver_rate_cut_amount || 0)}*`
+    );
+  }
+
+  if (isWholesale && (items.length > 0 || totalExchFine > 0 || goldCutActive || silverCutActive)) {
+    const paidMetalFine = (invoice.payments || [])
+      .filter((p) => p.payment_mode === 'GOLD' || p.payment_mode === 'SILVER')
+      .reduce((s, p) => s + Number(p.metal_weight || 0), 0);
+    if (paidMetalFine > 0.0005) {
+      lines.push(`Less Fine Metal Paid: −${formatFineWeight(paidMetalFine, 3)}g`);
+    }
+    const saleFineSum = items.reduce((s, it) => {
       const g = Number(it.gross_weight || 0);
       const l = Number(it.less_weight || 0);
       const n = Number(it.net_weight || Math.max(0, g - l));
@@ -543,18 +630,17 @@ export function buildSalesInvoiceWhatsAppText(
       const add = Number(it.wastage_weight ?? ((pf * b) / 100 + (n * w) / 100));
       return s + Number(it.billable_weight ?? (add !== 0 ? Math.max(0, pf + add) : pf));
     }, 0);
-    lines.push(`Total Billable Fine: *${formatFineWeight(totalBillFine, 3)}g*`);
-  }
-
-  if (Number(invoice.gold_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.gold_rate_cut_weight || 0)) > 0.0005) {
-    lines.push(
-      `Gold Bhav Cut: *${formatFineWeight(invoice.gold_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(invoice.gold_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.gold_rate_cut_amount || 0)}*`
-    );
-  }
-  if (Number(invoice.silver_rate_cut_rate || 0) > 0 && Math.abs(Number(invoice.silver_rate_cut_weight || 0)) > 0.0005) {
-    lines.push(
-      `Silver Bhav Cut: *${formatFineWeight(invoice.silver_rate_cut_weight || 0, 3)}g @ ₹${formatMetalRate(invoice.silver_rate_cut_rate || 0)}/g = ${formatCurrency(invoice.silver_rate_cut_amount || 0)}*`
-    );
+    const cutFineSum =
+      (goldCutActive ? Number(invoice.gold_rate_cut_weight || 0) : 0) +
+      (silverCutActive ? Number(invoice.silver_rate_cut_weight || 0) : 0);
+    const priorFineSum =
+      Number(invoice.previous_gold_balance || 0) + Number(invoice.previous_silver_balance || 0);
+    const remFine = priorFineSum + saleFineSum - totalExchFine - paidMetalFine - cutFineSum;
+    if (goldCutActive || silverCutActive || paidMetalFine > 0.0005) {
+      lines.push(
+        `Remaining Fine Balance: *${Math.abs(remFine) <= 0.0005 ? '0.000g (SETTLED)' : `${formatFineWeight(Math.abs(remFine), 3)}g (${remFine > 0 ? 'BAAKI' : 'JAMA'})`}*`
+      );
+    }
   }
 
   if (isGst && Number(invoice.gst_amount || 0) > 0) {
@@ -660,7 +746,40 @@ export function buildPurchaseBillWhatsAppText(
     });
   }
 
+  const purExchFine = Number(bill.exchange_gold_fine || 0) + Number(bill.exchange_silver_fine || 0);
+  if (purExchFine > 0.0005) {
+    lines.push(`--------------------`);
+    lines.push(
+      `Old Metal Return / Exchange: *−${formatFineWeight(purExchFine, 3)}g Fine*` +
+        (!isFine && Number(bill.exchange_amount || 0) > 0 ? ` (− ${formatCurrency(bill.exchange_amount)})` : '')
+    );
+  }
+
   lines.push(`━━━━━━━━━━━━━━━━━━━━`);
+  if (isFine && (items.length > 0 || purExchFine > 0.0005)) {
+    const totalInwardFine = items.reduce(
+      (s, it) => s + Number((it as any).billable_weight ?? it.fine_weight ?? 0),
+      0
+    );
+    const netPurFine = totalInwardFine - purExchFine;
+    if (purExchFine > 0.0005) {
+      if (totalInwardFine > 0.0005) {
+        lines.push(`Inward Fine Wt: ${formatFineWeight(totalInwardFine, 3)}g`);
+      }
+      lines.push(`Less Return / Exchange: −${formatFineWeight(purExchFine, 3)}g`);
+    }
+    lines.push(`Total Billable Fine: *${formatFineWeight(Math.abs(netPurFine), 3)}g*`);
+  }
+  if (Number(bill.gold_rate_cut_rate || 0) > 0 && Math.abs(Number(bill.gold_rate_cut_weight || 0)) > 0.0005) {
+    lines.push(
+      `Gold Bhav Cut: *−${formatFineWeight(Math.abs(Number(bill.gold_rate_cut_weight || 0)), 3)}g @ ₹${formatMetalRate(bill.gold_rate_cut_rate || 0)}/g = ${formatCurrency(bill.gold_rate_cut_amount || 0)}*`
+    );
+  }
+  if (Number(bill.silver_rate_cut_rate || 0) > 0 && Math.abs(Number(bill.silver_rate_cut_weight || 0)) > 0.0005) {
+    lines.push(
+      `Silver Bhav Cut: *−${formatFineWeight(Math.abs(Number(bill.silver_rate_cut_weight || 0)), 3)}g @ ₹${formatMetalRate(bill.silver_rate_cut_rate || 0)}/g = ${formatCurrency(bill.silver_rate_cut_amount || 0)}*`
+    );
+  }
   lines.push(`Net Payable: *${formatCurrency(bill.net_payable ?? bill.grand_total)}*`);
   if (Number(bill.amount_paid || 0) > 0) {
     lines.push(`Paid: *${formatCurrency(bill.amount_paid)}*`);

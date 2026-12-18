@@ -75,6 +75,8 @@ export interface KhataVoucherBottomSectionProps {
   gstAmount?: number;
   discountAmount?: number;
   exchangeAmount?: number;
+  saleFineTotal?: number;
+  returnFineTotal?: number;
   exchangeGoldFine?: number;
   exchangeSilverFine?: number;
   roundOff?: number;
@@ -313,6 +315,8 @@ export const KhataVoucherBottomSection: React.FC<KhataVoucherBottomSectionProps>
   gstAmount = 0,
   discountAmount = 0,
   exchangeAmount = 0,
+  saleFineTotal = 0,
+  returnFineTotal = 0,
   exchangeGoldFine = 0,
   exchangeSilverFine = 0,
   roundOff = 0,
@@ -403,11 +407,29 @@ export const KhataVoucherBottomSection: React.FC<KhataVoucherBottomSectionProps>
     Number(exchangeAmount || 0) > 0.005;
   const hasSupplierExchangeFine =
     Number(exchangeGoldFine || 0) > 0.0005 || Number(exchangeSilverFine || 0) > 0.0005;
+  const hasNetFineAfterReturn =
+    Number(returnFineTotal || 0) > 0.0005 && Number(saleFineTotal || 0) > 0.0005;
+  const netBillableFineAfterReturn = Number(saleFineTotal || 0) - Number(returnFineTotal || 0);
   const halfGstRate = Number((Number(gstRate || 0) / 2).toFixed(2));
   const halfGstAmt = Number((Number(gstAmount || 0) / 2).toFixed(2));
 
   return (
     <>
+      {hasNetFineAfterReturn && (
+        <div className="ks-bill-totals-strip">
+          <span>
+            Sale Fine: <strong className="font-mono">{formatFineWeight(saleFineTotal, 3)}g</strong>
+          </span>
+          <span>
+            Less Return / Exchange: <strong className="font-mono">−{formatFineWeight(returnFineTotal, 3)}g</strong>
+          </span>
+          <span>
+            {netBillableFineAfterReturn >= -0.0005 ? 'Total Billable Fine (Net):' : 'Excess Return Fine (Jama):'}{' '}
+            <strong className="font-mono">{formatFineWeight(Math.abs(netBillableFineAfterReturn), 3)}g</strong>
+          </span>
+        </div>
+      )}
+
       {hasSupplierExchangeFine && (
         <div className="ks-bill-totals-strip">
           <span>
